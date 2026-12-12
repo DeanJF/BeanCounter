@@ -1,0 +1,6 @@
+# Financial data - ignore everything in these directories
+/Spreadsheets/*
+!/Spreadsheets/.gitkeep
+
+/Statements/*
+!/Statements/.gitkeep

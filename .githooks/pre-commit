@@ -1,0 +1,33 @@
+#!/bin/sh
+
+echo "Checking for financial data..."
+
+FILES=$(git diff --cached --name-only)
+
+for FILE in $FILES
+do
+
+    case "$FILE" in
+
+        *Transactions.csv|\
+        *AuditLog.csv|\
+        *ImportHistory.csv|\
+        *Reconciliation.csv|\
+        *Statement*.csv|\
+        Imports/*)
+
+            echo ""
+            echo "BLOCKED:"
+            echo "$FILE"
+
+            echo ""
+            echo "Possible financial data detected."
+
+            exit 1
+            ;;
+
+    esac
+
+done
+
+exit 0
