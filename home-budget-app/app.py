@@ -34,6 +34,21 @@ engine = BudgetEngine(str(DATA_DIR))
 
 
 # -----------------------------------------------------------------------------
+# Template Filters
+# -----------------------------------------------------------------------------
+
+@app.template_filter("currency")
+def currency_filter(value) -> str:
+    try:
+        num = float(value or 0.0)
+    except (TypeError, ValueError):
+        num = 0.0
+    if num < 0:
+        return f"-${abs(num):,.2f}"
+    return f"${num:,.2f}"
+
+
+# -----------------------------------------------------------------------------
 # Encrypted .auth Credential Helpers
 # -----------------------------------------------------------------------------
 
@@ -153,6 +168,80 @@ def logout():
 def dashboard():
     metrics = engine.get_dashboard_metrics()
     return render_template("dashboard.html", metrics=metrics)
+
+
+@app.route("/manage", methods=["GET"])
+@login_required
+def manage():
+    data = engine.get_management_data()
+    return render_template("manage.html", data=data)
+
+
+@app.route("/manage/update-rule", methods=["POST"])
+@login_required
+def manage_update_rule():
+    rule_id = request.form.get("rule_id", "").strip()
+    pattern = request.form.get("search_pattern", "").strip()
+    norm_merchant = request.form.get("normalized_merchant", "").strip()
+    selected_category = request.form.get("category_select", "").strip()
+    custom_category = request.form.get("custom_category", "").strip()
+
+    category = custom_category if selected_category == "__OTHER__" else selected_category
+    if not rule_id or not pattern or not norm_merchant or not category:
+        flash("Rule ID, SearchPattern, NormalizedMerchant, and Category are required.", "error")
+        return redirect(url_for("manage"))
+
+    ok, msg, _ = engine.update_rule(rule_id, pattern, norm_merchant, category)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/delete-rule", methods=["POST"])
+@login_required
+def manage_delete_rule():
+    rule_id = request.form.get("rule_id", "").strip()
+    if not rule_id:
+        flash("Rule ID is required.", "error")
+        return redirect(url_for("manage"))
+
+    ok, msg, _ = engine.delete_rule(rule_id)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/recategorize-merchant", methods=["POST"])
+@login_required
+def manage_recategorize_merchant():
+    norm_merchant = request.form.get("normalized_merchant", "").strip()
+    selected_category = request.form.get("category_select", "").strip()
+    custom_category = request.form.get("custom_category", "").strip()
+
+    category = custom_category if selected_category == "__OTHER__" else selected_category
+    if not norm_merchant or not category:
+        flash("Merchant and Category are required.", "error")
+        return redirect(url_for("manage"))
+
+    ok, msg, _ = engine.recategorize_merchant(norm_merchant, category)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/add-rule", methods=["POST"])
+@login_required
+def manage_add_rule():
+    pattern = request.form.get("search_pattern", "").strip()
+    norm_merchant = request.form.get("normalized_merchant", "").strip()
+    selected_category = request.form.get("category_select", "").strip()
+    custom_category = request.form.get("custom_category", "").strip()
+
+    category = custom_category if selected_category == "__OTHER__" else selected_category
+    if not pattern or not norm_merchant or not category:
+        flash("SearchPattern, NormalizedMerchant, and Category are all required.", "error")
+        return redirect(url_for("manage"))
+
+    ok, msg, _ = engine.approve_exception_rule(pattern, norm_merchant, category)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("manage"))
 
 
 @app.route("/upload", methods=["POST"])

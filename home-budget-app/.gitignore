@@ -5,3 +5,4 @@ budget_data/.auth
 budget_data/.smb*
 budget_data/.*.lock
 gemini-code-*
+__pycache__/

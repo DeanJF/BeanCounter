@@ -405,3 +405,12 @@ Initial documentation package.
 
 ## Version 0.75 (2026-12-13 14:44:50 UTC)
 - Added Rule `R105`: Pattern=`HARCOURT TIM-BR`, NormalizedMerchant=`HARCOURT TIM-BR`, Category=`House Maintenance`
+
+## Version 0.76 (2026-12-13 15:00:56 UTC)
+- Added Rule `R106`: Pattern=`MASTERCARD, MBNA CANADA B`, NormalizedMerchant=`MASTERCARD, MBNA CANADA B`, Category=`Credit Cards` (rules sorted)
+
+## Version 0.77 (2026-12-13 15:01:06 UTC)
+- Added Rule `R106`: Pattern=`7 ELEVEN STORE`, NormalizedMerchant=`7 ELEVEN STORE`, Category=`Entertainment` (rules sorted)
+
+## Version 0.78 (2026-12-13 15:01:44 UTC)
+- Added Rule `R107`: Pattern=`SUNLIFE MED INS`, NormalizedMerchant=`SUNLIFE MED INS`, Category=`Insurance` (rules sorted)
