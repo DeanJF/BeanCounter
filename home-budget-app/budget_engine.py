@@ -644,4 +644,4 @@ class BudgetEngine:
             stderr=subprocess.DEVNULL,
         )
         exported = export_dir / self.workbook_path.name
-        return exported if
+        return exported if exported.exists() else self.workbook_path
