@@ -183,3 +183,6 @@ Initial documentation package.
 
 ## Version 0.01 (2026-12-13 14:10:57 UTC)
 - Added Rule `R065`: Pattern=`Internet Banking INTERNET BILL PAY 000000232421 EMPLOYMENT & SOCIAL DEV C`, NormalizedMerchant=`INTERNET BANKING INTERNET BILL PAY`, Category=`Misc`
+
+## Version 0.02 (2026-12-13 14:13:02 UTC)
+- Added Rule `R066`: Pattern=`Branch Transaction MEMO - TRANSFER IBB HARWOOD BANKING CENTRE AJAX`, NormalizedMerchant=`BRANCH TRANSACTION MEMO - TRANSFER IBB HARWOOD BANKING CENTRE AJAX`, Category=`Misc`

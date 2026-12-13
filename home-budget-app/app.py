@@ -110,6 +110,7 @@ def login_required(view):
 @app.route("/auth", methods=["GET", "POST"])
 def auth():
     first_connect = not is_auth_initialized()
+    version = engine.get_version()
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -118,15 +119,15 @@ def auth():
 
         if username != EXPECTED_USERNAME:
             flash("Invalid username. Username must be BankAdmin.", "error")
-            return render_template("auth.html", first_connect=first_connect)
+            return render_template("auth.html", first_connect=first_connect, version=version)
 
         if first_connect:
             if len(password) < 8:
                 flash("Password must be at least 8 characters long.", "error")
-                return render_template("auth.html", first_connect=True)
+                return render_template("auth.html", first_connect=True, version=version)
             if password != confirm_password:
                 flash("Passwords do not match.", "error")
-                return render_template("auth.html", first_connect=True)
+                return render_template("auth.html", first_connect=True, version=version)
 
             create_encrypted_auth_file(EXPECTED_USERNAME, password)
             session["authenticated_user"] = EXPECTED_USERNAME
@@ -138,7 +139,7 @@ def auth():
                 return redirect(url_for("dashboard"))
             flash("Authentication failed. Check your BankAdmin password.", "error")
 
-    return render_template("auth.html", first_connect=first_connect)
+    return render_template("auth.html", first_connect=first_connect, version=version)
 
 
 @app.route("/logout")
@@ -174,7 +175,7 @@ def upload_statements():
 
         result = engine.fnImportBankFolder(account_type=account_type)
         flash(
-            f"Processed {result['files_processed']} file(s), added {result['new_transactions']} new transactions "
+            f"[v{result['version']}] Processed {result['files_processed']} file(s), added {result['new_transactions']} new transactions "
             f"(Failed: {result['files_failed']}).",
             "success" if result["files_failed"] == 0 else "error",
         )
@@ -203,12 +204,13 @@ def approve_rule():
             flash(msg, "error")
             return redirect(url_for("dashboard"))
 
-        ok, msg = engine.approve_exception_rule(pattern, norm_merchant, category)
+        ok, msg, new_version = engine.approve_exception_rule(pattern, norm_merchant, category)
         if is_ajax:
             metrics = engine.get_dashboard_metrics()
             return jsonify({
                 "ok": ok,
                 "message": msg,
+                "version": new_version,
                 "category": category,
                 "categories": metrics["categories"],
                 "coverage": metrics["coverage"],
@@ -246,8 +248,8 @@ def merchant_details():
 @app.route("/refresh", methods=["POST"])
 @login_required
 def refresh_all():
-    engine.refresh_all()
-    flash("Refreshed all transactions and synced MerchantRules.", "success")
+    new_version = engine.refresh_all()
+    flash(f"[v{new_version}] Refreshed all transactions and synced MerchantRules.", "success")
     return redirect(url_for("dashboard"))
 
 
@@ -258,7 +260,7 @@ def download_ods():
     return send_file(
         ods_path,
         as_attachment=True,
-        download_name="HomeBudget.ods",
+        download_name=f"HomeBudget_v{engine.get_version()}.ods",
         mimetype="application/vnd.oasis.opendocument.spreadsheet",
     )
 
