@@ -153,6 +153,10 @@ class BudgetEngine:
                     tables["tblTransactions"][num_col], errors="coerce"
                 ).fillna(0.0)
 
+        for str_col in ("TransactionKey", "Date", "RawMerchant", "NormalizedMerchant", "Description", "Account", "Category", "Status", "SourceFile"):
+            if str_col in tables["tblTransactions"].columns:
+                tables["tblTransactions"][str_col] = tables["tblTransactions"][str_col].fillna("").astype(str)
+
         return tables
 
     def save_workbook(self, tables: Dict[str, pd.DataFrame]) -> None:
@@ -646,8 +650,8 @@ class BudgetEngine:
         total_debit = float(matches_df["Debit"].sum()) if total_count > 0 else 0.0
         total_credit = float(matches_df["Credit"].sum()) if total_count > 0 else 0.0
         net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
-        accounts = sorted(matches_df["Account"].dropna().unique().tolist()) if total_count > 0 else []
-        source_files = sorted(matches_df["SourceFile"].dropna().unique().tolist()) if total_count > 0 else []
+        accounts = sorted([a for a in matches_df["Account"].unique().tolist() if a]) if total_count > 0 else []
+        source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
 
         return {
             "raw_merchant": raw_merchant,

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Merchant Details — {{ details.raw_merchant }}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; color: #fff; padding: 1rem 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; }
+    header h1 { margin: 0; font-size: 1.15rem; word-break: break-word; }
+    .actions button { background: #475569; color: #fff; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .kpi { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .kpi .label { font-size: 0.78rem; color: #64748b; text-transform: uppercase; }
+    .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 0.25rem; }
+    .panel { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+    h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem; }
+    .meta { font-size: 0.88rem; color: #475569; margin-bottom: 0.75rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #475569; }
+    tr:hover { background: #f8fafc; }
+    input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; }
+    .hidden { display: none; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.78rem; background: #e2e8f0; color: #1e293b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Merchant Inspection: {{ details.raw_merchant }}</h1>
+    <div class="actions">
+      <button type="button" onclick="window.close()">Close Tab</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="kpi">
+      <div class="label">Matching Transactions</div>
+      <div class="val">{{ details.total_count }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Total Debit (Outflow)</div>
+      <div class="val">${{ "%.2f"|format(details.total_debit) }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Total Credit (Inflow)</div>
+      <div class="val">${{ "%.2f"|format(details.total_credit) }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Net Amount</div>
+      <div class="val">${{ "%.2f"|format(details.net_amount) }}</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Approve Category Rule for This Merchant</h2>
+    <p class="meta">
+      <strong>Accounts:</strong> {{ details.accounts|join(", ") if details.accounts else "None" }}  | 
+      <strong>Source CSVs:</strong> {{ details.source_files|join(", ") if details.source_files else "None" }}
+    </p>
+    <form method="POST" action="/approve-rule" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      <input type="text" name="search_pattern" value="{{ details.raw_merchant }}" style="min-width:260px;" placeholder="Regex / Pattern" required>
+      <input type="text" name="normalized_merchant" value="{{ details.normalized_suggestion }}" style="min-width:200px;" placeholder="Normalized Name" required>
+      <select name="category_select" onchange="toggleOtherCategory(this)" required>
+        <option value="" disabled selected>Select Category...</option>
+        {% for cat in details.categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+        {% endfor %}
+        <option value="__OTHER__">+ Create New Category...</option>
+      </select>
+      <input type="text" name="custom_category" class="hidden" placeholder="New category name">
+      <button type="submit" class="primary">Approve & Return to Dashboard</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>All Transactions ({{ details.total_count }})</h2>
+    {% if details.transactions %}
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Account</th>
+            <th>Full Description / Raw Merchant</th>
+            <th>Normalized</th>
+            <th>Category</th>
+            <th>Debit</th>
+            <th>Credit</th>
+            <th>Net Amount</th>
+            <th>Source File</th>
+            <th>Key</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in details.transactions %}
+          <tr>
+            <td>{{ t.Date }}</td>
+            <td><span class="badge">{{ t.Account }}</span></td>
+            <td>{{ t.Description }}</td>
+            <td>{{ t.NormalizedMerchant }}</td>
+            <td>{{ t.Category }}</td>
+            <td>${{ "%.2f"|format(t.Debit) }}</td>
+            <td>${{ "%.2f"|format(t.Credit) }}</td>
+            <td>${{ "%.2f"|format(t.Amount) }}</td>
+            <td>{{ t.SourceFile }}</td>
+            <td><code>{{ t.TransactionKey }}</code></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No transactions found for this merchant.</p>
+    {% endif %}
+  </div>
+
+  <script>
+    function toggleOtherCategory(selectEl) {
+      const customInput = selectEl.parentElement.querySelector('input[name="custom_category"]');
+      if (selectEl.value === "__OTHER__") {
+        customInput.classList.remove("hidden");
+        customInput.required = true;
+        customInput.focus();
+      } else {
+        customInput.classList.add("hidden");
+        customInput.required = false;
+        customInput.value = "";
+      }
+    }
+  </script>
+</body>
+</html>
