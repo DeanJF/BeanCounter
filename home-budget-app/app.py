@@ -10,6 +10,7 @@ from cryptography.fernet import Fernet
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -22,7 +23,7 @@ from werkzeug.utils import secure_filename
 from budget_engine import BudgetEngine
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", os.urandom(32))
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "home-budget-static-fallback-key")
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/app/data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -89,9 +90,14 @@ def verify_encrypted_auth_file(username: str, password: str) -> bool:
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if not is_auth_initialized():
-            return redirect(url_for("auth"))
-        if session.get("authenticated_user") != EXPECTED_USERNAME:
+        is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        if not is_auth_initialized() or session.get("authenticated_user") != EXPECTED_USERNAME:
+            if is_ajax:
+                return jsonify({
+                    "ok": False,
+                    "message": "Session expired. Redirecting to sign in...",
+                    "redirect": url_for("auth"),
+                }), 401
             return redirect(url_for("auth"))
         return view(*args, **kwargs)
     return wrapped
@@ -181,19 +187,43 @@ def upload_statements():
 @app.route("/approve-rule", methods=["POST"])
 @login_required
 def approve_rule():
-    pattern = request.form.get("search_pattern", "").strip()
-    norm_merchant = request.form.get("normalized_merchant", "").strip()
-    selected_category = request.form.get("category_select", "").strip()
-    custom_category = request.form.get("custom_category", "").strip()
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    try:
+        pattern = request.form.get("search_pattern", "").strip()
+        norm_merchant = request.form.get("normalized_merchant", "").strip()
+        selected_category = request.form.get("category_select", "").strip()
+        custom_category = request.form.get("custom_category", "").strip()
 
-    category = custom_category if selected_category == "__OTHER__" else selected_category
+        category = custom_category if selected_category == "__OTHER__" else selected_category
 
-    if not pattern or not norm_merchant or not category:
-        flash("SearchPattern, NormalizedMerchant, and Category are all required.", "error")
-        return redirect(url_for("dashboard"))
+        if not pattern or not norm_merchant or not category:
+            msg = "SearchPattern, NormalizedMerchant, and Category are all required."
+            if is_ajax:
+                return jsonify({"ok": False, "message": msg}), 400
+            flash(msg, "error")
+            return redirect(url_for("dashboard"))
 
-    ok, msg = engine.approve_exception_rule(pattern, norm_merchant, category)
-    flash(msg, "success" if ok else "error")
+        ok, msg = engine.approve_exception_rule(pattern, norm_merchant, category)
+        if is_ajax:
+            metrics = engine.get_dashboard_metrics()
+            return jsonify({
+                "ok": ok,
+                "message": msg,
+                "category": category,
+                "categories": metrics["categories"],
+                "coverage": metrics["coverage"],
+                "coverage_ok": metrics["coverage_ok"],
+                "total_exceptions": metrics["total_exceptions"],
+            }), (200 if ok else 400)
+
+        flash(msg, "success" if ok else "error")
+    except Exception as exc:
+        app.logger.exception("Approve rule failed")
+        err_msg = f"Error saving rule: {type(exc).__name__}: {exc}"
+        if is_ajax:
+            return jsonify({"ok": False, "message": err_msg}), 500
+        flash(err_msg, "error")
+
     return redirect(url_for("dashboard"))
 
 

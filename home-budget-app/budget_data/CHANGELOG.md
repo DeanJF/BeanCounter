@@ -38,3 +38,5 @@ Initial documentation package.
 - [2026-12-13 13:23:12 UTC] Added Rule `R012`: Pattern=`Electronic Funds Transfer PAY Canada Remote Techn`, NormalizedMerchant=`Electronic Funds Transfer PAY Canada Remote Techn`, Category=`Income`
 
 - [2026-12-13 13:23:21 UTC] Added Rule `R012`: Pattern=`Electronic Funds Transfer PAY Canada Remote Techn`, NormalizedMerchant=`Electronic Funds Transfer PAY Canada Remote Techn`, Category=`Income`
+
+- [2026-12-13 13:27:20 UTC] Added Rule `R013`: Pattern=`Electronic Funds Transfer PREAUTHORIZED DEBIT CUMIS GEN. INS.`, NormalizedMerchant=`Electronic Funds Transfer PREAUTHORIZED DEBIT CUMIS GEN. INS.`, Category=`Insurance`
