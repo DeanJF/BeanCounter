@@ -123,6 +123,30 @@ class BudgetEngine:
             finally:
                 fcntl.flock(lf, fcntl.LOCK_UN)
 
+    def _sort_rules_df(self, rules_df: pd.DataFrame) -> pd.DataFrame:
+        if rules_df.empty:
+            return rules_df
+        df = rules_df.copy()
+        df["_sort_cat"] = df["Category"].fillna("").astype(str).str.strip().str.lower()
+        df["_sort_merch"] = df["NormalizedMerchant"].fillna("").astype(str).str.strip().str.lower()
+        df["_sort_pat"] = df["SearchPattern"].fillna("").astype(str).str.strip().str.lower()
+        df = (
+            df.sort_values(by=["_sort_cat", "_sort_merch", "_sort_pat"], ascending=[True, True, True])
+            .drop(columns=["_sort_cat", "_sort_merch", "_sort_pat"])
+            .reset_index(drop=True)
+        )
+        return df
+
+    def _next_rule_id(self, rules_df: pd.DataFrame) -> str:
+        if rules_df.empty or "RuleID" not in rules_df.columns:
+            return "R001"
+        max_num = 0
+        for rid in rules_df["RuleID"].dropna().astype(str):
+            m = re.match(r"^R(\d+)$", rid.strip(), flags=re.IGNORECASE)
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+        return f"R{max(max_num, len(rules_df)) + 1:03d}"
+
     def _build_seed_rules_df(self) -> pd.DataFrame:
         now = datetime.utcnow().isoformat(timespec="seconds")
         rows = []
@@ -135,7 +159,7 @@ class BudgetEngine:
                 "Approved": True,
                 "UpdatedAt": now,
             })
-        return pd.DataFrame(rows)
+        return self._sort_rules_df(pd.DataFrame(rows))
 
     def _init_storage(self) -> None:
         lock_file = self.data_dir / ".init.lock"
@@ -196,6 +220,9 @@ class BudgetEngine:
             fcntl.flock(lf, fcntl.LOCK_EX)
             temp_path = self.data_dir / f"HomeBudget.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.ods"
             try:
+                if "tblMerchantRules" in tables and not tables["tblMerchantRules"].empty:
+                    tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
+
                 with pd.ExcelWriter(temp_path, engine="odf") as writer:
                     for sheet in self.REQUIRED_SHEETS:
                         df = tables.get(sheet, pd.DataFrame())
@@ -330,12 +357,10 @@ class BudgetEngine:
     def _apply_merchant_normalization(self, raw_merchant: str) -> str:
         cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
 
-        # Check explicit alias map first
         for pat, replacement in self.NORMALIZATION_MAP:
             if re.search(pat, cleaned, flags=re.IGNORECASE):
                 return replacement
 
-        # Strip common CIBC / Interac / EFT / Internet Banking prefixes & trace IDs
         stripped = re.sub(
             r"^POINT OF SALE\s*-\s*INTERAC\s+RETAIL\s+PURCHASE\s+\d+\s+",
             "",
@@ -362,12 +387,10 @@ class BudgetEngine:
             stripped,
         )
 
-        # Strip trailing store numbers, terminal codes, and dollar suffixes
         stripped = re.sub(r"\s+#\d+.*$", "", stripped).strip()
         stripped = re.sub(r"\s+\d{4,}$", "", stripped).strip()
         stripped = re.sub(r"\$\d+(?:\.\d{2})?.*$", "", stripped).strip()
 
-        # Re-check alias map on the stripped merchant name
         for pat, replacement in self.NORMALIZATION_MAP:
             if re.search(pat, stripped, flags=re.IGNORECASE):
                 return replacement
@@ -388,7 +411,11 @@ class BudgetEngine:
             return normalized_base, "Excluded / Transfer", True
 
         if not rules_df.empty:
-            for _, rule in rules_df.iterrows():
+            eval_df = rules_df.copy()
+            eval_df["_spec_len"] = eval_df["NormalizedMerchant"].fillna("").astype(str).str.strip().str.len()
+            eval_df = eval_df.sort_values(by="_spec_len", ascending=False)
+
+            for _, rule in eval_df.iterrows():
                 pattern = str(rule.get("SearchPattern", "")).strip()
                 if not pattern:
                     continue
@@ -591,23 +618,22 @@ class BudgetEngine:
         existing_rules = tables["tblMerchantRules"]
         seed_df = self._build_seed_rules_df()
 
-        # 1. Sync canonical SEED_RULES without overwriting user-approved rules
         if existing_rules.empty:
             tables["tblMerchantRules"] = seed_df
         else:
             existing_patterns = set(existing_rules["SearchPattern"].astype(str).str.strip())
             missing_seeds = seed_df[~seed_df["SearchPattern"].isin(existing_patterns)].copy()
             if not missing_seeds.empty:
-                start_idx = len(existing_rules) + 1
-                missing_seeds["RuleID"] = [f"R{i:03d}" for i in range(start_idx, start_idx + len(missing_seeds))]
+                next_num = int(self._next_rule_id(existing_rules)[1:])
+                missing_seeds["RuleID"] = [f"R{i:03d}" for i in range(next_num, next_num + len(missing_seeds))]
                 tables["tblMerchantRules"] = pd.concat([existing_rules, missing_seeds], ignore_index=True)
+
+        tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
 
         tx = tables["tblTransactions"]
         if not tx.empty:
-            # 2. First pass: normalize all merchants and apply tblMerchantRules
             tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
 
-            # 3. Second pass: propagate any known categorized NormalizedMerchant to remaining uncategorized rows
             categorized = tx[
                 (~tx["Category"].isin(["Uncategorized", "Excluded / Transfer"])) &
                 (tx["NormalizedMerchant"].str.strip() != "")
@@ -624,230 +650,7 @@ class BudgetEngine:
                 ) if not rules.empty else set()
 
                 promoted_rows = []
-                next_num = len(rules) + 1
+                next_num = int(self._next_rule_id(rules)[1:])
                 now_iso = datetime.utcnow().isoformat(timespec="seconds")
 
-                for norm_merchant, cat in known_map.items():
-                    norm_key = norm_merchant.strip().upper()
-                    if norm_key and norm_key not in existing_norm_rules:
-                        promoted_rows.append({
-                            "RuleID": f"R{next_num:03d}",
-                            "SearchPattern": re.escape(norm_merchant.strip()),
-                            "NormalizedMerchant": norm_merchant.strip(),
-                            "Category": cat,
-                            "Approved": True,
-                            "UpdatedAt": now_iso,
-                        })
-                        existing_norm_rules.add(norm_key)
-                        next_num += 1
-
-                if promoted_rows:
-                    tables["tblMerchantRules"] = pd.concat(
-                        [rules, pd.DataFrame(promoted_rows)], ignore_index=True
-                    )
-                    tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
-
-            tables["tblTransactions"] = tx
-
-        new_version = self.increment_version()
-        self.log_audit(
-            tables,
-            "INFO",
-            "refresh_all",
-            f"Version incremented to v{new_version}: Synced MerchantRules, propagated known merchants, and re-evaluated all transactions.",
-        )
-        self.save_workbook(tables)
-
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(
-                f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
-                f"- Refreshed all transactions, synced MerchantRules, and propagated known merchant categories.\n"
-            )
-        return new_version
-
-    def approve_exception_rule(self, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str, str]:
-        tables = self.load_workbook()
-        rules = tables["tblMerchantRules"]
-
-        if not rules.empty:
-            existing = rules[
-                (rules["NormalizedMerchant"].astype(str).str.lower() == normalized_merchant.strip().lower()) &
-                (rules["Approved"] == True)  # noqa: E712
-            ]
-            if not existing.empty and existing.iloc[0]["Category"] != category:
-                msg = f"Governance block: '{normalized_merchant}' is already approved under '{existing.iloc[0]['Category']}'."
-                self.log_audit(tables, "WARNING", "approve_exception_rule", msg)
-                self.save_workbook(tables)
-                return False, msg, self.get_version()
-
-        next_id = f"R{len(rules) + 1:03d}"
-        new_rule = pd.DataFrame([{
-            "RuleID": next_id,
-            "SearchPattern": search_pattern.strip(),
-            "NormalizedMerchant": normalized_merchant.strip(),
-            "Category": category.strip(),
-            "Approved": True,
-            "UpdatedAt": datetime.utcnow().isoformat(timespec="seconds"),
-        }])
-        if rules.empty:
-            tables["tblMerchantRules"] = new_rule
-        else:
-            tables["tblMerchantRules"] = pd.concat([rules, new_rule], ignore_index=True)
-
-        if not tables["tblTransactions"].empty:
-            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
-
-        new_version = self.increment_version()
-        self.log_audit(
-            tables,
-            "INFO",
-            "approve_exception_rule",
-            f"v{new_version}: Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category})",
-        )
-        self.save_workbook(tables)
-
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(
-                f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
-                f"- Added Rule `{next_id}`: Pattern=`{search_pattern}`, "
-                f"NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n"
-            )
-
-        return True, f"Rule {next_id} saved (v{new_version}) and all matching transactions updated.", new_version
-
-    def get_available_categories(self, rules_df: pd.DataFrame) -> List[str]:
-        seen = set(self.DEFAULT_CATEGORIES)
-        ordered = list(self.DEFAULT_CATEGORIES)
-        if not rules_df.empty and "Category" in rules_df.columns:
-            for cat in rules_df["Category"].dropna().astype(str):
-                cat_clean = cat.strip()
-                if cat_clean and cat_clean not in seen and cat_clean != "Uncategorized":
-                    seen.add(cat_clean)
-                    ordered.append(cat_clean)
-        return ordered
-
-    def get_dashboard_metrics(self) -> Dict:
-        tables = self.load_workbook()
-        tx = tables["tblTransactions"]
-        hist = tables["tblImportHistory"]
-        audit = tables["tblAudit"]
-        rules = tables["tblMerchantRules"]
-
-        total_tx = len(tx)
-        categorized_tx = int((tx["Category"] != "Uncategorized").sum()) if total_tx > 0 else 0
-        coverage = round((categorized_tx / total_tx) * 100, 2) if total_tx > 0 else 100.0
-        duplicate_keys = int(tx["TransactionKey"].duplicated().sum()) if total_tx > 0 else 0
-        files_failed = int((hist["Status"] == "FAILED").sum()) if not hist.empty else 0
-        fatal_audits = int((audit["Severity"] == "FATAL").sum()) if not audit.empty else 0
-        total_debit = float(tx["Debit"].sum()) if total_tx > 0 else 0.0
-        total_credit = float(tx["Credit"].sum()) if total_tx > 0 else 0.0
-        net_amount = float(tx["Amount"].sum()) if total_tx > 0 else 0.0
-
-        exceptions = []
-        total_exceptions = 0
-        if total_tx > 0:
-            uncat = tx[tx["Category"] == "Uncategorized"].copy()
-            if not uncat.empty:
-                uncat["GroupMerchant"] = uncat["RawMerchant"].apply(self._apply_merchant_normalization)
-                grouped = (
-                    uncat.groupby("GroupMerchant", as_index=False)
-                    .agg(
-                        SampleRaw=("RawMerchant", "first"),
-                        Count=("TransactionKey", "count"),
-                        TotalDebit=("Debit", "sum"),
-                        TotalCredit=("Credit", "sum"),
-                        NetAmount=("Amount", "sum"),
-                    )
-                    .sort_values(by="Count", ascending=False)
-                )
-                total_exceptions = len(grouped)
-                exceptions = grouped.head(50).to_dict(orient="records")
-
-        category_summary = []
-        if total_tx > 0:
-            cat_grp = (
-                tx.groupby("Category", as_index=False)
-                .agg(
-                    Transactions=("TransactionKey", "count"),
-                    TotalDebit=("Debit", "sum"),
-                    TotalCredit=("Credit", "sum"),
-                    NetAmount=("Amount", "sum"),
-                )
-                .sort_values(by="TotalDebit", ascending=False)
-            )
-            category_summary = cat_grp.to_dict(orient="records")
-
-        return {
-            "version": self.get_version(),
-            "total_tx": total_tx,
-            "total_debit": total_debit,
-            "total_credit": total_credit,
-            "net_amount": net_amount,
-            "coverage": coverage,
-            "coverage_ok": coverage >= 95.0,
-            "duplicate_keys": duplicate_keys,
-            "files_failed": files_failed,
-            "fatal_audits": fatal_audits,
-            "exceptions": exceptions,
-            "total_exceptions": total_exceptions,
-            "categories": self.get_available_categories(rules),
-            "category_summary": category_summary,
-            "rules": rules.to_dict(orient="records") if not rules.empty else [],
-            "recent_tx": tx.tail(25).iloc[::-1].to_dict(orient="records") if total_tx > 0 else [],
-            "audit_logs": audit.tail(20).iloc[::-1].to_dict(orient="records") if not audit.empty else [],
-            "import_history": hist.tail(15).iloc[::-1].to_dict(orient="records") if not hist.empty else [],
-        }
-
-    def get_merchant_details(self, merchant_query: str) -> Dict:
-        tables = self.load_workbook()
-        tx = tables["tblTransactions"]
-        rules = tables["tblMerchantRules"]
-
-        matches_df = pd.DataFrame(columns=self.TX_COLS)
-        if not tx.empty:
-            norm_col = tx["RawMerchant"].apply(self._apply_merchant_normalization)
-            mask = (
-                (tx["RawMerchant"].astype(str) == merchant_query) |
-                (tx["NormalizedMerchant"].astype(str) == merchant_query) |
-                (norm_col == merchant_query)
-            )
-            matches_df = tx[mask].copy()
-            if not matches_df.empty:
-                matches_df = matches_df.sort_values(by="Date", ascending=False)
-
-        total_count = len(matches_df)
-        total_debit = float(matches_df["Debit"].sum()) if total_count > 0 else 0.0
-        total_credit = float(matches_df["Credit"].sum()) if total_count > 0 else 0.0
-        net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
-        accounts = sorted([a for a in matches_df["Account"].unique().tolist() if a]) if total_count > 0 else []
-        source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
-        normalized_suggestion = self._apply_merchant_normalization(merchant_query)
-
-        return {
-            "version": self.get_version(),
-            "raw_merchant": normalized_suggestion,
-            "normalized_suggestion": normalized_suggestion,
-            "total_count": total_count,
-            "total_debit": total_debit,
-            "total_credit": total_credit,
-            "net_amount": net_amount,
-            "accounts": accounts,
-            "source_files": source_files,
-            "transactions": matches_df.to_dict(orient="records") if total_count > 0 else [],
-            "categories": self.get_available_categories(rules),
-        }
-
-    def export_recalculated_ods(self) -> Path:
-        export_dir = self.data_dir / "exports"
-        export_dir.mkdir(exist_ok=True)
-        subprocess.run(
-            [
-                "libreoffice", "--headless", "--convert-to", "ods",
-                "--outdir", str(export_dir), str(self.workbook_path),
-            ],
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        exported = export_dir / self.workbook_path.name
-        return exported if exported.exists() else self.workbook_path
+                for norm_merchant, cat in known_map

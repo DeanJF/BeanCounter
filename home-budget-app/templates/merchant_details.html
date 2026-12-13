@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Merchant Details — {{ details.raw_merchant }}</title>
+  <title>Merchant Details — {{ details.raw_merchant }} (v{{ details.version }})</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 1.5rem; }
     header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; color: #fff; padding: 1rem 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; }
-    header h1 { margin: 0; font-size: 1.15rem; word-break: break-word; }
+    header h1 { margin: 0; font-size: 1.15rem; word-break: break-word; display: flex; align-items: center; gap: 0.6rem; }
+    .version-badge { background: #334155; color: #93c5fd; font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid #475569; }
     .actions button { background: #475569; color: #fff; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .kpi { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
@@ -19,6 +20,8 @@
     th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
     th { background: #f8fafc; color: #475569; }
     tr:hover { background: #f8fafc; }
+    .credit-val { color: #15803d; font-weight: 600; }
+    .debit-val { color: #b91c1c; font-weight: 600; }
     input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; }
     .hidden { display: none; }
@@ -27,7 +30,10 @@
 </head>
 <body>
   <header>
-    <h1>Merchant Inspection: {{ details.raw_merchant }}</h1>
+    <h1>
+      Merchant Inspection: {{ details.raw_merchant }}
+      <span class="version-badge">v{{ details.version }}</span>
+    </h1>
     <div class="actions">
       <button type="button" onclick="window.close()">Close Tab</button>
     </div>
@@ -36,19 +42,19 @@
   <div class="grid">
     <div class="kpi">
       <div class="label">Matching Transactions</div>
-      <div class="val">{{ details.total_count }}</div>
+      <div class="val">{{ "{:,}".format(details.total_count) }}</div>
     </div>
     <div class="kpi">
       <div class="label">Total Debit (Outflow)</div>
-      <div class="val">${{ "%.2f"|format(details.total_debit) }}</div>
+      <div class="val">{{ details.total_debit | currency }}</div>
     </div>
     <div class="kpi">
       <div class="label">Total Credit (Inflow)</div>
-      <div class="val">${{ "%.2f"|format(details.total_credit) }}</div>
+      <div class="val credit-val">{{ details.total_credit | currency }}</div>
     </div>
     <div class="kpi">
       <div class="label">Net Amount</div>
-      <div class="val">${{ "%.2f"|format(details.net_amount) }}</div>
+      <div class="val {{ 'credit-val' if details.net_amount > 0 else ('debit-val' if details.net_amount < 0 else '') }}">{{ details.net_amount | currency }}</div>
     </div>
   </div>
 
@@ -74,7 +80,7 @@
   </div>
 
   <div class="panel">
-    <h2>All Transactions ({{ details.total_count }})</h2>
+    <h2>All Transactions ({{ "{:,}".format(details.total_count) }})</h2>
     {% if details.transactions %}
       <table>
         <thead>
@@ -99,9 +105,9 @@
             <td>{{ t.Description }}</td>
             <td>{{ t.NormalizedMerchant }}</td>
             <td>{{ t.Category }}</td>
-            <td>${{ "%.2f"|format(t.Debit) }}</td>
-            <td>${{ "%.2f"|format(t.Credit) }}</td>
-            <td>${{ "%.2f"|format(t.Amount) }}</td>
+            <td>{{ t.Debit | currency }}</td>
+            <td class="{{ 'credit-val' if t.Credit > 0 else '' }}">{{ t.Credit | currency }}</td>
+            <td class="{{ 'credit-val' if t.Amount > 0 else ('debit-val' if t.Amount < 0 else '') }}">{{ t.Amount | currency }}</td>
             <td>{{ t.SourceFile }}</td>
             <td><code>{{ t.TransactionKey }}</code></td>
           </tr>

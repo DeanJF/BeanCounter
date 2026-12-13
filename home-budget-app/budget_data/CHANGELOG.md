@@ -267,3 +267,138 @@ Initial documentation package.
 
 ## Version 0.29 (2026-12-13 14:27:28 UTC)
 - Added Rule `R080`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214314717324 AGNEW'S GENERAL`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214314717324 AGNEW'S GENERAL`, Category=`Entertainment`
+
+## Version 0.30 (2026-12-13 14:30:44 UTC)
+- Added Rule `R081`: Pattern=`MCDONALD'S`, NormalizedMerchant=`MCDONALD'S`, Category=`Entertainment`
+
+## Version 0.31 (2026-12-13 14:31:03 UTC)
+- Added Rule `R081`: Pattern=`MASTERCARD, MBNA CANADA B`, NormalizedMerchant=`MASTERCARD, MBNA CANADA B`, Category=`Credit Card Payments`
+
+## Version 0.32 (2026-12-13 14:31:16 UTC)
+- Added Rule `R082`: Pattern=`MAGWYERS PUB`, NormalizedMerchant=`MAGWYERS PUB`, Category=`Entertainment`
+
+## Version 0.33 (2026-12-13 14:31:36 UTC)
+- Added Rule `R082`: Pattern=`7 ELEVEN STORE`, NormalizedMerchant=`7 ELEVEN STORE`, Category=`Entertainment`
+
+## Version 0.34 (2026-12-13 14:31:49 UTC)
+- Added Rule `R083`: Pattern=`STARLING POOLS`, NormalizedMerchant=`STARLING POOLS`, Category=`Pool`
+
+## Version 0.35 (2026-12-13 14:32:09 UTC)
+- Added Rule `R083`: Pattern=`SUNLIFE MED INS`, NormalizedMerchant=`SUNLIFE MED INS`, Category=`Insurance`
+
+## Version 0.36 (2026-12-13 14:32:21 UTC)
+- Added Rule `R084`: Pattern=`STYLES & SMILES`, NormalizedMerchant=`STYLES & SMILES`, Category=`Misc`
+
+## Version 0.37 (2026-12-13 14:32:42 UTC)
+- Added Rule `R084`: Pattern=`DAIRY QUEEN`, NormalizedMerchant=`DAIRY QUEEN`, Category=`Entertainment`
+
+## Version 0.38 (2026-12-13 14:32:54 UTC)
+- Added Rule `R085`: Pattern=`SOUTH ALGONQUIN`, NormalizedMerchant=`SOUTH ALGONQUIN`, Category=`Entertainment`
+
+## Version 0.39 (2026-12-13 14:33:15 UTC)
+- Added Rule `R085`: Pattern=`HARCOURT GENERAL STORE`, NormalizedMerchant=`HARCOURT GENERAL STORE`, Category=`Entertainment`
+
+## Version 0.40 (2026-12-13 14:33:27 UTC)
+- Added Rule `R086`: Pattern=`BELAGIO PIZZA I`, NormalizedMerchant=`BELAGIO PIZZA I`, Category=`Entertainment`
+
+## Version 0.41 (2026-12-13 14:33:48 UTC)
+- Added Rule `R086`: Pattern=`KELSEYS`, NormalizedMerchant=`KELSEYS`, Category=`Entertainment`
+
+## Version 0.42 (2026-12-13 14:33:59 UTC)
+- Added Rule `R087`: Pattern=`WILBERFORCE FOO`, NormalizedMerchant=`WILBERFORCE FOO`, Category=`Groceries`
+
+## Version 0.43 (2026-12-13 14:34:21 UTC)
+- Added Rule `R087`: Pattern=`ULTRAMAR`, NormalizedMerchant=`ULTRAMAR`, Category=`Transportation`
+
+## Version 0.44 (2026-12-13 14:34:32 UTC)
+- Added Rule `R088`: Pattern=`MICHAELS`, NormalizedMerchant=`MICHAELS`, Category=`Misc`
+
+## Version 0.45 (2026-12-13 14:34:54 UTC)
+- Added Rule `R088`: Pattern=`DAIRY QUEEN 119`, NormalizedMerchant=`DAIRY QUEEN 119`, Category=`Entertainment`
+
+## Version 0.46 (2026-12-13 14:35:05 UTC)
+- Added Rule `R089`: Pattern=`7-ELEVEN`, NormalizedMerchant=`7-ELEVEN`, Category=`Entertainment`
+
+## Version 0.47 (2026-12-13 14:35:27 UTC)
+- Added Rule `R089`: Pattern=`GREAT CLIPS 115`, NormalizedMerchant=`GREAT CLIPS 115`, Category=`Misc`
+
+## Version 0.48 (2026-12-13 14:35:38 UTC)
+- Added Rule `R090`: Pattern=`FRESHCO`, NormalizedMerchant=`FRESHCO`, Category=`Groceries`
+
+## Version 0.49 (2026-12-13 14:36:00 UTC)
+- Added Rule `R090`: Pattern=`FOODLAND`, NormalizedMerchant=`FOODLAND`, Category=`Groceries`
+
+## Version 0.50 (2026-12-13 14:36:11 UTC)
+- Added Rule `R091`: Pattern=`LITTLE CAESARS`, NormalizedMerchant=`LITTLE CAESARS`, Category=`Medical`
+
+## Version 0.51 (2026-12-13 14:36:33 UTC)
+- Added Rule `R091`: Pattern=`WHITBY HEALTH C`, NormalizedMerchant=`WHITBY HEALTH C`, Category=`Medical`
+
+## Version 0.52 (2026-12-13 14:36:44 UTC)
+- Added Rule `R092`: Pattern=`407 ETR CONCESSION COMPAN`, NormalizedMerchant=`407 ETR CONCESSION COMPAN`, Category=`Transportation`
+
+## Version 0.53 (2026-12-13 14:37:07 UTC)
+- Added Rule `R092`: Pattern=`ZONAS II`, NormalizedMerchant=`ZONAS II`, Category=`Clothing`
+
+## Version 0.54 (2026-12-13 14:37:18 UTC)
+- Added Rule `R093`: Pattern=`DACOSTA'S NO FR`, NormalizedMerchant=`DACOSTA'S NO FR`, Category=`Groceries`
+
+## Version 0.55 (2026-12-13 14:37:41 UTC)
+- Added Rule `R093`: Pattern=`HIGHWAY 2 VETER`, NormalizedMerchant=`HIGHWAY 2 VETER`, Category=`Pets`
+
+## Version 0.56 (2026-12-13 14:37:51 UTC)
+- Added Rule `R094`: Pattern=`SHOPPER'S DRUG`, NormalizedMerchant=`SHOPPER'S DRUG`, Category=`Medical`
+
+## Version 0.57 (2026-12-13 14:38:25 UTC)
+- Added Rule `R095`: Pattern=`BURGER KING`, NormalizedMerchant=`BURGER KING`, Category=`Entertainment`
+
+## Version 0.58 (2026-12-13 14:38:36 UTC)
+- Refreshed all transactions, synced MerchantRules, and propagated known merchant categories.
+
+## Version 0.59 (2026-12-13 14:38:59 UTC)
+- Added Rule `R096`: Pattern=`3491 CARTER'S/`, NormalizedMerchant=`3491 CARTER'S/`, Category=`Clothing`
+
+## Version 0.60 (2026-12-13 14:39:14 UTC)
+- Added Rule `R263`: Pattern=`CHATTERS SALON`, NormalizedMerchant=`CHATTERS SALON`, Category=`Misc`
+
+## Version 0.61 (2026-12-13 14:39:41 UTC)
+- Added Rule `R097`: Pattern=`OSHAWA_WMF`, NormalizedMerchant=`OSHAWA_WMF`, Category=`Sports & Physical Activity`
+
+## Version 0.62 (2026-12-13 14:40:00 UTC)
+- Added Rule `R264`: Pattern=`PURPLE BUBBLE A`, NormalizedMerchant=`PURPLE BUBBLE A`, Category=`Entertainment`
+
+## Version 0.63 (2026-12-13 14:40:16 UTC)
+- Added Rule `R098`: Pattern=`407 ETR`, NormalizedMerchant=`407 ETR`, Category=`Transportation`
+
+## Version 0.64 (2026-12-13 14:40:46 UTC)
+- Added Rule `R265`: Pattern=`CHUCK'S ROADHOU`, NormalizedMerchant=`CHUCK'S ROADHOU`, Category=`Entertainment`
+
+## Version 0.65 (2026-12-13 14:40:58 UTC)
+- Added Rule `R099`: Pattern=`ACT TOWN OF AJA`, NormalizedMerchant=`ACT TOWN OF AJA`, Category=`Property Taxes`
+
+## Version 0.66 (2026-12-13 14:41:33 UTC)
+- Added Rule `R266`: Pattern=`SQ *HARCOURT LA`, NormalizedMerchant=`SQ *HARCOURT LA`, Category=`Utilities`
+
+## Version 0.67 (2026-12-13 14:41:43 UTC)
+- Added Rule `R100`: Pattern=`THE HUNT & DAGG`, NormalizedMerchant=`THE HUNT & DAGG`, Category=`Misc`
+
+## Version 0.68 (2026-12-13 14:42:18 UTC)
+- Added Rule `R101`: Pattern=`JATUJAK`, NormalizedMerchant=`JATUJAK`, Category=`Entertainment`
+
+## Version 0.69 (2026-12-13 14:42:28 UTC)
+- Added Rule `R267`: Pattern=`REAL CANADIAN W`, NormalizedMerchant=`REAL CANADIAN W`, Category=`Groceries`
+
+## Version 0.70 (2026-12-13 14:43:03 UTC)
+- Added Rule `R102`: Pattern=`PET VALU`, NormalizedMerchant=`PET VALU`, Category=`Pets`
+
+## Version 0.71 (2026-12-13 14:43:38 UTC)
+- Added Rule `R103`: Pattern=`CLINIC BUILDING`, NormalizedMerchant=`CLINIC BUILDING`, Category=`Medical`
+
+## Version 0.72 (2026-12-13 14:43:49 UTC)
+- Added Rule `R268`: Pattern=`GREAT CLIPS`, NormalizedMerchant=`GREAT CLIPS`, Category=`Misc`
+
+## Version 0.73 (2026-12-13 14:44:14 UTC)
+- Added Rule `R104`: Pattern=`PEDI N NAILS`, NormalizedMerchant=`PEDI N NAILS`, Category=`Misc`
+
+## Version 0.74 (2026-12-13 14:44:36 UTC)
+- Added Rule `R269`: Pattern=`FARM BOY`, NormalizedMerchant=`FARM BOY`, Category=`Groceries`

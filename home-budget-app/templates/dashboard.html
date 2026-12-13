@@ -9,6 +9,7 @@
     header h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 0.6rem; }
     .version-badge { background: #334155; color: #93c5fd; font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid #475569; }
     .actions a, .actions button { background: #2563eb; color: #fff; text-decoration: none; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; margin-left: 0.5rem; }
+    .actions a.manage { background: #0f766e; }
     .actions a.logout { background: #475569; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .kpi { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
@@ -59,6 +60,7 @@
       <span id="app-version" class="version-badge">v{{ metrics.version }}</span>
     </h1>
     <div class="actions">
+      <a href="/manage" class="manage">Manage & Re-categorize</a>
       <form method="POST" action="/refresh" style="display:inline;">
         <button type="submit">Refresh All & Sync Rules</button>
       </form>
@@ -83,15 +85,15 @@
     </div>
     <div class="kpi">
       <div class="label">Total Transactions</div>
-      <div class="val">{{ metrics.total_tx }}</div>
+      <div class="val">{{ "{:,}".format(metrics.total_tx) }}</div>
     </div>
     <div class="kpi">
       <div class="label">Overall Net Amount</div>
-      <div class="val {{ 'ok' if metrics.net_amount >= 0 else 'warn' }}">${{ "%.2f"|format(metrics.net_amount) }}</div>
+      <div class="val {{ 'ok' if metrics.net_amount >= 0 else 'warn' }}">{{ metrics.net_amount | currency }}</div>
     </div>
     <div class="kpi">
       <div class="label">Duplicate Keys (Target 0)</div>
-      <div class="val {{ 'ok' if metrics.duplicate_keys == 0 else 'warn' }}">{{ metrics.duplicate_keys }}</div>
+      <div class="val {{ 'ok' if metrics.duplicate_keys == 0 else 'warn' }}">{{ "{:,}".format(metrics.duplicate_keys) }}</div>
     </div>
     <div class="kpi">
       <div class="label">Files Failed / Fatal Audits</div>
@@ -118,7 +120,7 @@
 
   <!-- Exceptions Review -->
   <div class="panel">
-    <h2>2. Exceptions Review (Unique Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} • Double-click row or click name to inspect)</h2>
+    <h2>2. Exceptions Review (Unique Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ "{:,}".format(metrics.total_exceptions) }}</span> remaining{% endif %} • Double-click row or click name to inspect)</h2>
     {% if metrics.exceptions %}
       <table id="exceptions-table">
         <thead>
@@ -140,10 +142,10 @@
                 <span class="sample-raw">e.g. {{ ex.SampleRaw }}</span>
               {% endif %}
             </td>
-            <td>{{ ex.Count }}</td>
-            <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
-            <td class="{{ 'credit-val' if ex.TotalCredit > 0 else '' }}">${{ "%.2f"|format(ex.TotalCredit) }}</td>
-            <td class="{{ 'credit-val' if ex.NetAmount > 0 else ('debit-val' if ex.NetAmount < 0 else '') }}">${{ "%.2f"|format(ex.NetAmount) }}</td>
+            <td>{{ "{:,}".format(ex.Count) }}</td>
+            <td>{{ ex.TotalDebit | currency }}</td>
+            <td class="{{ 'credit-val' if ex.TotalCredit > 0 else '' }}">{{ ex.TotalCredit | currency }}</td>
+            <td class="{{ 'credit-val' if ex.NetAmount > 0 else ('debit-val' if ex.NetAmount < 0 else '') }}">{{ ex.NetAmount | currency }}</td>
             <td>
               <form method="POST" action="/approve-rule" onsubmit="submitRuleAsync(event, this)" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
                 <input type="text" name="search_pattern" value="{{ ex.GroupMerchant }}" placeholder="Regex / Pattern" required>
@@ -185,10 +187,10 @@
         {% for row in metrics.category_summary %}
         <tr>
           <td>{{ row.Category }}</td>
-          <td>{{ row.Transactions }}</td>
-          <td>${{ "%.2f"|format(row.TotalDebit) }}</td>
-          <td class="{{ 'credit-val' if row.TotalCredit > 0 else '' }}">${{ "%.2f"|format(row.TotalCredit) }}</td>
-          <td class="{{ 'credit-val' if row.NetAmount > 0 else ('debit-val' if row.NetAmount < 0 else '') }}">${{ "%.2f"|format(row.NetAmount) }}</td>
+          <td>{{ "{:,}".format(row.Transactions) }}</td>
+          <td>{{ row.TotalDebit | currency }}</td>
+          <td class="{{ 'credit-val' if row.TotalCredit > 0 else '' }}">{{ row.TotalCredit | currency }}</td>
+          <td class="{{ 'credit-val' if row.NetAmount > 0 else ('debit-val' if row.NetAmount < 0 else '') }}">{{ row.NetAmount | currency }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -219,9 +221,9 @@
           <td>{{ t.RawMerchant }}</td>
           <td>{{ t.NormalizedMerchant }}</td>
           <td>{{ t.Category }}</td>
-          <td>${{ "%.2f"|format(t.Debit) }}</td>
-          <td class="{{ 'credit-val' if t.Credit > 0 else '' }}">${{ "%.2f"|format(t.Credit) }}</td>
-          <td class="{{ 'credit-val' if t.Amount > 0 else ('debit-val' if t.Amount < 0 else '') }}">${{ "%.2f"|format(t.Amount) }}</td>
+          <td>{{ t.Debit | currency }}</td>
+          <td class="{{ 'credit-val' if t.Credit > 0 else '' }}">{{ t.Credit | currency }}</td>
+          <td class="{{ 'credit-val' if t.Amount > 0 else ('debit-val' if t.Amount < 0 else '') }}">{{ t.Amount | currency }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -406,7 +408,7 @@
         }
         const remEl = document.getElementById("exceptions-count");
         if (remEl && typeof data.total_exceptions !== "undefined") {
-          remEl.textContent = data.total_exceptions;
+          remEl.textContent = Number(data.total_exceptions).toLocaleString("en-US");
         }
       } catch (err) {
         showBanner(`Network error: ${err.message}`, false);
