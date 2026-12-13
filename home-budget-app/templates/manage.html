@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Management & Maintenance — v{{ data.version }}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; color: #fff; padding: 1rem 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; }
+    header h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 0.6rem; }
+    .version-badge { background: #334155; color: #93c5fd; font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid #475569; }
+    .actions a, .actions button { background: #2563eb; color: #fff; text-decoration: none; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; margin-left: 0.5rem; }
+    .actions a.secondary { background: #0f766e; }
+    .actions a.logout { background: #475569; }
+    .panel { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+    h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #475569; }
+    tbody tr { transition: background-color 0.12s ease, box-shadow 0.12s ease; }
+    tbody tr:hover { background-color: #f8fafc; box-shadow: inset 4px 0 0 #93c5fd; }
+    tbody tr:focus-within { background-color: #eff6ff; box-shadow: inset 5px 0 0 #2563eb; }
+    .credit-val { color: #15803d; font-weight: 600; }
+    .debit-val { color: #b91c1c; font-weight: 600; }
+    input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
+    input:focus, select:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
+    .filter-input { min-width: 260px; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 0.45rem 0.85rem; border-radius: 5px; cursor: pointer; }
+    button.danger { background: #dc2626; color: #fff; border: none; padding: 0.45rem 0.75rem; border-radius: 5px; cursor: pointer; }
+    .flash { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; }
+    .flash.success { background: #dcfce7; color: #166534; }
+    .flash.error { background: #fee2e2; color: #991b1b; }
+    .hidden { display: none; }
+    .badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.78rem; background: #e2e8f0; color: #1e293b; font-weight: 600; }
+    a.merchant-link { color: #0f172a; text-decoration: none; font-weight: 700; }
+    a.merchant-link:hover { color: #2563eb; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      Management & Maintenance — Re-categorization & Rules
+      <span class="version-badge">v{{ data.version }}</span>
+    </h1>
+    <div class="actions">
+      <a href="/" class="secondary">← Back to Dashboard</a>
+      <form method="POST" action="/refresh" style="display:inline;">
+        <button type="submit">Refresh All & Sync Rules</button>
+      </form>
+      <a href="/download-ods">Download HomeBudget.ods</a>
+      <a href="/logout" class="logout">Lock</a>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <!-- 1. Add New Categorization Rule -->
+  <div class="panel">
+    <h2>1. Add New Categorization Rule</h2>
+    <form method="POST" action="/manage/add-rule" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      <input type="text" name="search_pattern" placeholder="Regex / Search Pattern (e.g. STARLING POOLS)" style="min-width:250px;" required>
+      <input type="text" name="normalized_merchant" placeholder="Normalized Merchant Name" style="min-width:220px;" required>
+      <select name="category_select" onchange="toggleOtherCategory(this)" required>
+        <option value="" disabled selected>Select Category...</option>
+        {% for cat in data.categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+        {% endfor %}
+        <option value="__OTHER__">+ Create New Category...</option>
+      </select>
+      <input type="text" name="custom_category" class="hidden" placeholder="New category name" onchange="syncNewCategoryAcrossDropdowns(this)" onblur="syncNewCategoryAcrossDropdowns(this)">
+      <button type="submit" class="primary">Add Rule & Apply</button>
+    </form>
+  </div>
+
+  <!-- 2. Re-categorize by Merchant -->
+  <div class="panel">
+    <h2>
+      <span>2. Re-categorize Merchants ({{ data.merchants|length }} total)</span>
+      <input type="text" class="filter-input" placeholder="Filter merchants or categories..." oninput="filterTable(this, 'merchants-table')">
+    </h2>
+    {% if data.merchants %}
+      <table id="merchants-table">
+        <thead>
+          <tr>
+            <th>Normalized Merchant</th>
+            <th>Current Category</th>
+            <th>Tx Count</th>
+            <th>Total Debit</th>
+            <th>Total Credit</th>
+            <th>Net Amount</th>
+            <th>Change Category</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in data.merchants %}
+          <tr>
+            <td>
+              <a class="merchant-link" href="/merchant-details?merchant={{ m.NormalizedMerchant | urlencode }}" target="_blank" rel="noopener">{{ m.NormalizedMerchant }}</a>
+            </td>
+            <td><span class="badge">{{ m.Category }}</span></td>
+            <td>{{ "{:,}".format(m.TxCount) }}</td>
+            <td>{{ m.TotalDebit | currency }}</td>
+            <td class="{{ 'credit-val' if m.TotalCredit > 0 else '' }}">{{ m.TotalCredit | currency }}</td>
+            <td class="{{ 'credit-val' if m.NetAmount > 0 else ('debit-val' if m.NetAmount < 0 else '') }}">{{ m.NetAmount | currency }}</td>
+            <td>
+              <form method="POST" action="/manage/recategorize-merchant" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                <input type="hidden" name="normalized_merchant" value="{{ m.NormalizedMerchant }}">
+                <select name="category_select" onchange="toggleOtherCategory(this)" required>
+                  {% for cat in data.categories %}
+                    <option value="{{ cat }}" {% if cat == m.Category %}selected{% endif %}>{{ cat }}</option>
+                  {% endfor %}
+                  {% if m.Category not in data.categories %}
+                    <option value="{{ m.Category }}" selected>{{ m.Category }}</option>
+                  {% endif %}
+                  <option value="__OTHER__">+ Create New Category...</option>
+                </select>
+                <input type="text" name="custom_category" class="hidden" placeholder="New category name" onchange="syncNewCategoryAcrossDropdowns(this)" onblur="syncNewCategoryAcrossDropdowns(this)">
+                <button type="submit" class="primary">Update</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No transactions imported yet.</p>
+    {% endif %}
+  </div>
+
+  <!-- 3. Edit / Delete Existing Rules (tblMerchantRules) -->
+  <div class="panel">
+    <h2>
+      <span>3. Manage Merchant Rules (tblMerchantRules — {{ data.rules|length }} rules)</span>
+      <input type="text" class="filter-input" placeholder="Filter rules by ID, pattern, merchant, category..." oninput="filterTable(this, 'rules-table')">
+    </h2>
+    {% if data.rules %}
+      <table id="rules-table">
+        <thead>
+          <tr>
+            <th>Rule ID</th>
+            <th>Tx Count</th>
+            <th>Total Debit</th>
+            <th>Total Credit</th>
+            <th>Net Amount</th>
+            <th>Edit Rule (Pattern / Merchant / Category)</th>
+            <th>Remove</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in data.rules %}
+          <tr>
+            <td><strong>{{ r.RuleID }}</strong></td>
+            <td>{{ "{:,}".format(r.TxCount) }}</td>
+            <td>{{ r.TotalDebit | currency }}</td>
+            <td class="{{ 'credit-val' if r.TotalCredit > 0 else '' }}">{{ r.TotalCredit | currency }}</td>
+            <td class="{{ 'credit-val' if r.NetAmount > 0 else ('debit-val' if r.NetAmount < 0 else '') }}">{{ r.NetAmount | currency }}</td>
+            <td>
+              <form method="POST" action="/manage/update-rule" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                <input type="hidden" name="rule_id" value="{{ r.RuleID }}">
+                <input type="text" name="search_pattern" value="{{ r.SearchPattern }}" placeholder="Search Pattern" required>
+                <input type="text" name="normalized_merchant" value="{{ r.NormalizedMerchant }}" placeholder="Normalized Merchant" required>
+                <select name="category_select" onchange="toggleOtherCategory(this)" required>
+                  {% for cat in data.categories %}
+                    <option value="{{ cat }}" {% if cat == r.Category %}selected{% endif %}>{{ cat }}</option>
+                  {% endfor %}
+                  {% if r.Category not in data.categories %}
+                    <option value="{{ r.Category }}" selected>{{ r.Category }}</option>
+                  {% endif %}
+                  <option value="__OTHER__">+ Create New Category...</option>
+                </select>
+                <input type="text" name="custom_category" class="hidden" placeholder="New category name" onchange="syncNewCategoryAcrossDropdowns(this)" onblur="syncNewCategoryAcrossDropdowns(this)">
+                <button type="submit" class="primary">Save</button>
+              </form>
+            </td>
+            <td>
+              <form method="POST" action="/manage/delete-rule" onsubmit="return confirm('Delete rule {{ r.RuleID }} ({{ r.NormalizedMerchant }})?');">
+                <input type="hidden" name="rule_id" value="{{ r.RuleID }}">
+                <button type="submit" class="danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No rules configured.</p>
+    {% endif %}
+  </div>
+
+  <script>
+    function toggleOtherCategory(selectEl) {
+      const customInput = selectEl.parentElement.querySelector('input[name="custom_category"]');
+      if (selectEl.value === "__OTHER__") {
+        customInput.classList.remove("hidden");
+        customInput.required = true;
+        customInput.focus();
+      } else {
+        customInput.classList.add("hidden");
+        customInput.required = false;
+        customInput.value = "";
+        delete customInput.dataset.syncedDraft;
+      }
+    }
+
+    function addCategoryToAllSelects(categoryName, previousDraft = "") {
+      const trimmed = categoryName.trim();
+      if (!trimmed) return;
+
+      document.querySelectorAll('select[name="category_select"]').forEach(sel => {
+        if (previousDraft && previousDraft.toLowerCase() !== trimmed.toLowerCase()) {
+          const prevOpt = Array.from(sel.options).find(
+            opt => opt.dataset.draft === "true" && opt.value.toLowerCase() === previousDraft.toLowerCase()
+          );
+          if (prevOpt) prevOpt.remove();
+        }
+
+        const existingOpt = Array.from(sel.options).find(
+          opt => opt.value.toLowerCase() === trimmed.toLowerCase()
+        );
+        if (!existingOpt) {
+          const otherOpt = sel.querySelector('option[value="__OTHER__"]');
+          const newOpt = document.createElement("option");
+          newOpt.value = trimmed;
+          newOpt.textContent = trimmed;
+          newOpt.dataset.draft = "true";
+          sel.insertBefore(newOpt, otherOpt);
+        }
+      });
+    }
+
+    function syncNewCategoryAcrossDropdowns(inputEl) {
+      const trimmed = inputEl.value.trim();
+      if (!trimmed) return;
+      const prev = inputEl.dataset.syncedDraft || "";
+      addCategoryToAllSelects(trimmed, prev);
+      inputEl.dataset.syncedDraft = trimmed;
+    }
+
+    function filterTable(inputEl, tableId) {
+      const term = inputEl.value.trim().toLowerCase();
+      const rows = document.querySelectorAll(`#${tableId} tbody tr`);
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        const inputs = Array.from(row.querySelectorAll("input[type='text'], select"))
+          .map(el => el.value.toLowerCase())
+          .join(" ");
+        row.style.display = (text.includes(term) || inputs.includes(term)) ? "" : "none";
+      });
+    }
+  </script>
+</body>
+</html>

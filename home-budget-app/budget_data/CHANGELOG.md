@@ -402,3 +402,6 @@ Initial documentation package.
 
 ## Version 0.74 (2026-12-13 14:44:36 UTC)
 - Added Rule `R269`: Pattern=`FARM BOY`, NormalizedMerchant=`FARM BOY`, Category=`Groceries`
+
+## Version 0.75 (2026-12-13 14:44:50 UTC)
+- Added Rule `R105`: Pattern=`HARCOURT TIM-BR`, NormalizedMerchant=`HARCOURT TIM-BR`, Category=`House Maintenance`
