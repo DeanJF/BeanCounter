@@ -318,22 +318,24 @@ class BudgetEngine:
                 pattern = str(rule.get("SearchPattern", "")).strip()
                 if not pattern:
                     continue
+                matched = False
                 try:
                     if re.search(pattern, cleaned, flags=re.IGNORECASE) or re.search(pattern, normalized_base, flags=re.IGNORECASE):
-                        rule_norm = str(rule.get("NormalizedMerchant", "")).strip()
-                        display_norm = normalized_base if normalized_base != cleaned else (rule_norm or normalized_base)
-                        return (
-                            display_norm,
-                            str(rule["Category"]),
-                            bool(rule.get("Approved", True)),
-                        )
+                        matched = True
                 except re.error:
-                    if pattern.upper() in cleaned or pattern.upper() in normalized_base:
-                        return (
-                            str(rule["NormalizedMerchant"]),
-                            str(rule["Category"]),
-                            bool(rule.get("Approved", True)),
-                        )
+                    pass
+
+                if not matched and (pattern.upper() in cleaned or pattern.upper() in normalized_base):
+                    matched = True
+
+                if matched:
+                    rule_norm = str(rule.get("NormalizedMerchant", "")).strip()
+                    display_norm = normalized_base if normalized_base != cleaned else (rule_norm or normalized_base)
+                    return (
+                        display_norm,
+                        str(rule["Category"]),
+                        bool(rule.get("Approved", True)),
+                    )
 
         return normalized_base, "Uncategorized", False
 
@@ -642,4 +644,4 @@ class BudgetEngine:
             stderr=subprocess.DEVNULL,
         )
         exported = export_dir / self.workbook_path.name
-        return exported if exported.exists() else self.workbook_path
+        return exported if
