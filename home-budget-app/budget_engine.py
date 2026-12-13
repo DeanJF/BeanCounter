@@ -1,7 +1,10 @@
+import fcntl
 import hashlib
+import os
 import re
 import shutil
 import subprocess
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -107,23 +110,29 @@ class BudgetEngine:
         return pd.DataFrame(rows)
 
     def _init_storage(self) -> None:
-        if not self.changelog_path.exists():
-            self.changelog_path.write_text(
-                "# CHANGELOG\n\n## Version 3.0\nInitial documentation package.\n",
-                encoding="utf-8",
-            )
+        lock_file = self.data_dir / ".init.lock"
+        with lock_file.open("w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                if not self.changelog_path.exists():
+                    self.changelog_path.write_text(
+                        "# CHANGELOG\n\n## Version 3.0\nInitial documentation package.\n",
+                        encoding="utf-8",
+                    )
 
-        if not self.workbook_path.exists():
-            audit_cols = ["Timestamp", "Severity", "Function", "Message", "SourceFile"]
-            history_cols = ["ImportID", "Timestamp", "FileName", "AccountType", "RowsImported", "Status"]
+                if not self.workbook_path.exists():
+                    audit_cols = ["Timestamp", "Severity", "Function", "Message", "SourceFile"]
+                    history_cols = ["ImportID", "Timestamp", "FileName", "AccountType", "RowsImported", "Status"]
 
-            tables = {
-                "tblMerchantRules": self._build_seed_rules_df(),
-                "tblTransactions": pd.DataFrame(columns=self.TX_COLS),
-                "tblAudit": pd.DataFrame(columns=audit_cols),
-                "tblImportHistory": pd.DataFrame(columns=history_cols),
-            }
-            self.save_workbook(tables)
+                    tables = {
+                        "tblMerchantRules": self._build_seed_rules_df(),
+                        "tblTransactions": pd.DataFrame(columns=self.TX_COLS),
+                        "tblAudit": pd.DataFrame(columns=audit_cols),
+                        "tblImportHistory": pd.DataFrame(columns=history_cols),
+                    }
+                    self.save_workbook(tables)
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
 
     def load_workbook(self) -> Dict[str, pd.DataFrame]:
         tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
@@ -147,12 +156,20 @@ class BudgetEngine:
         return tables
 
     def save_workbook(self, tables: Dict[str, pd.DataFrame]) -> None:
-        temp_path = self.data_dir / "HomeBudget.tmp.ods"
-        with pd.ExcelWriter(temp_path, engine="odf") as writer:
-            for sheet in self.REQUIRED_SHEETS:
-                df = tables.get(sheet, pd.DataFrame())
-                df.to_excel(writer, sheet_name=sheet, index=False)
-        temp_path.replace(self.workbook_path)
+        lock_file = self.data_dir / ".workbook.lock"
+        with lock_file.open("w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            temp_path = self.data_dir / f"HomeBudget.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.ods"
+            try:
+                with pd.ExcelWriter(temp_path, engine="odf") as writer:
+                    for sheet in self.REQUIRED_SHEETS:
+                        df = tables.get(sheet, pd.DataFrame())
+                        df.to_excel(writer, sheet_name=sheet, index=False)
+                temp_path.replace(self.workbook_path)
+            finally:
+                if temp_path.exists():
+                    temp_path.unlink(missing_ok=True)
+                fcntl.flock(lf, fcntl.LOCK_UN)
 
     def create_dated_backup(self) -> str:
         stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
@@ -480,7 +497,6 @@ class BudgetEngine:
 
     def refresh_all(self) -> None:
         tables = self.load_workbook()
-        # Ensure canonical seed rules from Budget_AI_Context exist without overwriting user-approved rules
         existing_rules = tables["tblMerchantRules"]
         seed_df = self._build_seed_rules_df()
         if existing_rules.empty:
