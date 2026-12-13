@@ -151,26 +151,30 @@ def dashboard():
 @app.route("/upload", methods=["POST"])
 @login_required
 def upload_statements():
-    files = request.files.getlist("statements")
-    account_type = request.form.get("account_type", "Auto-Detect")
+    try:
+        files = request.files.getlist("statements")
+        account_type = request.form.get("account_type", "Auto-Detect")
 
-    saved = 0
-    for f in files:
-        if f and f.filename and f.filename.lower().endswith(".csv"):
-            safe_name = secure_filename(f.filename)
-            f.save(engine.imports_dir / safe_name)
-            saved += 1
+        saved = 0
+        for f in files:
+            if f and f.filename and f.filename.lower().endswith(".csv"):
+                safe_name = secure_filename(f.filename)
+                f.save(engine.imports_dir / safe_name)
+                saved += 1
 
-    if saved == 0:
-        flash("Please select at least one valid .csv bank statement.", "error")
-        return redirect(url_for("dashboard"))
+        if saved == 0:
+            flash("Please select at least one valid .csv bank statement.", "error")
+            return redirect(url_for("dashboard"))
 
-    result = engine.fnImportBankFolder(account_type=account_type)
-    flash(
-        f"Processed {result['files_processed']} file(s), added {result['new_transactions']} new transactions "
-        f"(Failed: {result['files_failed']}).",
-        "success" if result["files_failed"] == 0 else "error",
-    )
+        result = engine.fnImportBankFolder(account_type=account_type)
+        flash(
+            f"Processed {result['files_processed']} file(s), added {result['new_transactions']} new transactions "
+            f"(Failed: {result['files_failed']}).",
+            "success" if result["files_failed"] == 0 else "error",
+        )
+    except Exception as exc:
+        app.logger.exception("Upload failed")
+        flash(f"Upload error: {type(exc).__name__}: {exc}", "error")
     return redirect(url_for("dashboard"))
 
 
@@ -179,7 +183,10 @@ def upload_statements():
 def approve_rule():
     pattern = request.form.get("search_pattern", "").strip()
     norm_merchant = request.form.get("normalized_merchant", "").strip()
-    category = request.form.get("category", "").strip()
+    selected_category = request.form.get("category_select", "").strip()
+    custom_category = request.form.get("custom_category", "").strip()
+
+    category = custom_category if selected_category == "__OTHER__" else selected_category
 
     if not pattern or not norm_merchant or not category:
         flash("SearchPattern, NormalizedMerchant, and Category are all required.", "error")
@@ -194,7 +201,7 @@ def approve_rule():
 @login_required
 def refresh_all():
     engine.refresh_all()
-    flash("Refreshed all transactions against MerchantRules.", "success")
+    flash("Refreshed all transactions and synced MerchantRules.", "success")
     return redirect(url_for("dashboard"))
 
 
