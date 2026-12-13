@@ -40,6 +40,7 @@
 
     a.merchant-link { color: #0f172a; text-decoration: none; font-weight: 700; }
     a.merchant-link:hover { color: #2563eb; text-decoration: underline; }
+    .sample-raw { display: block; font-size: 0.75rem; color: #64748b; margin-top: 0.15rem; }
 
     input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
     input:focus, select:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
@@ -117,12 +118,12 @@
 
   <!-- Exceptions Review -->
   <div class="panel">
-    <h2>2. Exceptions Review (Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} • Double-click row or click name to inspect)</h2>
+    <h2>2. Exceptions Review (Unique Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} • Double-click row or click name to inspect)</h2>
     {% if metrics.exceptions %}
       <table id="exceptions-table">
         <thead>
           <tr>
-            <th>Raw Merchant</th>
+            <th>Normalized Merchant</th>
             <th>Tx Count</th>
             <th>Total Debit</th>
             <th>Total Credit</th>
@@ -132,9 +133,12 @@
         </thead>
         <tbody>
           {% for ex in metrics.exceptions %}
-          <tr data-merchant="{{ ex.RawMerchant }}" onclick="setActiveRow(this)" ondblclick="openMerchantDetails(event, this)" title="Double-click row to inspect all transactions in a new tab">
+          <tr data-merchant="{{ ex.GroupMerchant }}" onclick="setActiveRow(this)" ondblclick="openMerchantDetails(event, this)" title="Double-click row to inspect all transactions in a new tab">
             <td>
-              <a class="merchant-link" href="/merchant-details?merchant={{ ex.RawMerchant | urlencode }}" target="_blank" rel="noopener">{{ ex.RawMerchant }}</a>
+              <a class="merchant-link" href="/merchant-details?merchant={{ ex.GroupMerchant | urlencode }}" target="_blank" rel="noopener">{{ ex.GroupMerchant }}</a>
+              {% if ex.SampleRaw != ex.GroupMerchant %}
+                <span class="sample-raw">e.g. {{ ex.SampleRaw }}</span>
+              {% endif %}
             </td>
             <td>{{ ex.Count }}</td>
             <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
@@ -142,8 +146,8 @@
             <td class="{{ 'credit-val' if ex.NetAmount > 0 else ('debit-val' if ex.NetAmount < 0 else '') }}">${{ "%.2f"|format(ex.NetAmount) }}</td>
             <td>
               <form method="POST" action="/approve-rule" onsubmit="submitRuleAsync(event, this)" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
-                <input type="text" name="search_pattern" value="{{ ex.RawMerchant }}" placeholder="Regex / Pattern" required>
-                <input type="text" name="normalized_merchant" value="{{ ex.RawMerchant }}" placeholder="Normalized Name" required>
+                <input type="text" name="search_pattern" value="{{ ex.GroupMerchant }}" placeholder="Regex / Pattern" required>
+                <input type="text" name="normalized_merchant" value="{{ ex.GroupMerchant }}" placeholder="Normalized Name" required>
                 <select name="category_select" onchange="toggleOtherCategory(this)" required>
                   <option value="" disabled selected>Select Category...</option>
                   {% for cat in metrics.categories %}
@@ -151,7 +155,7 @@
                   {% endfor %}
                   <option value="__OTHER__">+ Create New Category...</option>
                 </select>
-                <input type="text" name="custom_category" class="hidden" placeholder="New category name" oninput="syncNewCategoryAcrossDropdowns(this)" onchange="syncNewCategoryAcrossDropdowns(this)">
+                <input type="text" name="custom_category" class="hidden" placeholder="New category name" onchange="syncNewCategoryAcrossDropdowns(this)" onblur="syncNewCategoryAcrossDropdowns(this)">
                 <button type="submit" class="primary">Approve</button>
               </form>
             </td>
@@ -279,29 +283,42 @@
         customInput.classList.add("hidden");
         customInput.required = false;
         customInput.value = "";
+        delete customInput.dataset.syncedDraft;
       }
     }
 
-    function addCategoryToAllSelects(categoryName) {
+    function addCategoryToAllSelects(categoryName, previousDraft = "") {
       const trimmed = categoryName.trim();
       if (!trimmed) return;
 
       document.querySelectorAll('select[name="category_select"]').forEach(sel => {
-        const exists = Array.from(sel.options).some(
+        if (previousDraft && previousDraft.toLowerCase() !== trimmed.toLowerCase()) {
+          const prevOpt = Array.from(sel.options).find(
+            opt => opt.dataset.draft === "true" && opt.value.toLowerCase() === previousDraft.toLowerCase()
+          );
+          if (prevOpt) prevOpt.remove();
+        }
+
+        const existingOpt = Array.from(sel.options).find(
           opt => opt.value.toLowerCase() === trimmed.toLowerCase()
         );
-        if (!exists) {
+        if (!existingOpt) {
           const otherOpt = sel.querySelector('option[value="__OTHER__"]');
           const newOpt = document.createElement("option");
           newOpt.value = trimmed;
           newOpt.textContent = trimmed;
+          newOpt.dataset.draft = "true";
           sel.insertBefore(newOpt, otherOpt);
         }
       });
     }
 
     function syncNewCategoryAcrossDropdowns(inputEl) {
-      addCategoryToAllSelects(inputEl.value);
+      const trimmed = inputEl.value.trim();
+      if (!trimmed) return;
+      const prev = inputEl.dataset.syncedDraft || "";
+      addCategoryToAllSelects(trimmed, prev);
+      inputEl.dataset.syncedDraft = trimmed;
     }
 
     function showBanner(msg, ok) {
@@ -351,23 +368,30 @@
         }
         if (data.category) {
           addCategoryToAllSelects(data.category);
+          document.querySelectorAll('select[name="category_select"] option').forEach(opt => {
+            if (opt.value.toLowerCase() === data.category.toLowerCase()) {
+              delete opt.dataset.draft;
+            }
+          });
         }
 
         const pattern = formData.get("search_pattern") || "";
+        const normMerchant = formData.get("normalized_merchant") || "";
         const currentRow = formEl.closest("tr");
         const nextRow = currentRow ? currentRow.nextElementSibling : null;
         if (currentRow) currentRow.remove();
 
         document.querySelectorAll("#exceptions-table tbody tr").forEach(row => {
           const merchant = row.dataset.merchant || "";
+          const normMatch = normMerchant && merchant.toLowerCase() === normMerchant.toLowerCase();
+          let patMatch = false;
           try {
-            if (new RegExp(pattern, "i").test(merchant) || merchant.toLowerCase().includes(pattern.toLowerCase())) {
-              row.remove();
-            }
+            patMatch = new RegExp(pattern, "i").test(merchant) || merchant.toLowerCase().includes(pattern.toLowerCase());
           } catch (_) {
-            if (merchant.toLowerCase().includes(pattern.toLowerCase())) {
-              row.remove();
-            }
+            patMatch = merchant.toLowerCase().includes(pattern.toLowerCase());
+          }
+          if (normMatch || patMatch) {
+            row.remove();
           }
         });
 

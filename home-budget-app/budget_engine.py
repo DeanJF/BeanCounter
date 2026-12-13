@@ -66,12 +66,13 @@ class BudgetEngine:
         (r"AMAZON\.CA\*?|AMZN\s+MKTP\*?", "AMAZON"),
         (r"APPLE\.COM/BILL", "APPLE SERVICES"),
         (r"ADVANTAGE\s+AIRTECH\s+CLIMATE", "ADVANTAGE AIRTECH"),
+        (r"HARCOURT\s+GENERA(L\s+STORE)?", "HARCOURT GENERAL STORE"),
     ]
 
     SEED_RULES = [
         ("COSTCO|WALMART|WAL-MART|JEROME & ALISHA|FOOD BASICS|LONGO'?S|METRO|SOBEYS|LOBLAW", "Groceries", "Groceries"),
         ("AMAZON KIDS\\+", "AMAZON KIDS+", "Entertainment"),
-        ("AMAZON|AMZN MKTP|APPLE SERVICES|APPLE\\.COM/BILL|TIM HORTONS|MCDONALDS|WENDY'?S|STARBUCKS|BOOSTER JUICE|A&W|SUBWAY|PIZZA PIZZA|BOSTON PIZZA|DOLLARAMA|CHAPTERS|INDIGO|BEST BUY|GITHUB|MICROSOFT|LCBO|PARTY CITY|DOLLAR TREE|GIANT TIGER|HARCOURT GENERAL STORE|REIDS DAIRY", "Entertainment", "Entertainment"),
+        ("AMAZON|AMZN MKTP|APPLE SERVICES|APPLE\\.COM/BILL|TIM HORTONS|MCDONALDS|WENDY'?S|STARBUCKS|BOOSTER JUICE|A&W|SUBWAY|PIZZA PIZZA|BOSTON PIZZA|DOLLARAMA|CHAPTERS|INDIGO|BEST BUY|GITHUB|MICROSOFT|LCBO|PARTY CITY|DOLLAR TREE|GIANT TIGER|HARCOURT GENERA|REIDS DAIRY", "Entertainment", "Entertainment"),
         ("PETRO-CANADA|SHELL", "Fuel Station", "Transportation"),
         ("SHOPPERS DRUG|HAND & STONE|AJAX COMMUNITY|DR ANGELA FOUNTAIN", "Medical", "Medical"),
         ("ONCE UPON A CHILD|ONCE UPON CHD|VALUE VILLAGE|WINNERS|HOMESENSE", "Clothing", "Clothing"),
@@ -328,11 +329,50 @@ class BudgetEngine:
 
     def _apply_merchant_normalization(self, raw_merchant: str) -> str:
         cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
+
+        # Check explicit alias map first
         for pat, replacement in self.NORMALIZATION_MAP:
             if re.search(pat, cleaned, flags=re.IGNORECASE):
                 return replacement
-        cleaned_base = re.sub(r"\s+#?\d{3,}.*$", "", cleaned).strip()
-        return cleaned_base or cleaned
+
+        # Strip common CIBC / Interac / EFT / Internet Banking prefixes & trace IDs
+        stripped = re.sub(
+            r"^POINT OF SALE\s*-\s*INTERAC\s+RETAIL\s+PURCHASE\s+\d+\s+",
+            "",
+            cleaned,
+        )
+        stripped = re.sub(
+            r"^ELECTRONIC FUNDS TRANSFER\s+(?:PREAUTHORIZED DEBIT|DEPOSIT|PAY)\s+",
+            "",
+            stripped,
+        )
+        stripped = re.sub(
+            r"^INTERNET BANKING\s+INTERNET\s+BILL\s+PAY\s+\d+\s+",
+            "",
+            stripped,
+        )
+        stripped = re.sub(
+            r"^BRANCH TRANSACTION\s+",
+            "",
+            stripped,
+        )
+        stripped = re.sub(
+            r"^AUTOMATED BANKING MACHINE\s+ATM\s+WITHDRAWAL\s+INTERAC(?:/[A-Z0-9\s]+)?$",
+            "ATM WITHDRAWAL INTERAC",
+            stripped,
+        )
+
+        # Strip trailing store numbers, terminal codes, and dollar suffixes
+        stripped = re.sub(r"\s+#\d+.*$", "", stripped).strip()
+        stripped = re.sub(r"\s+\d{4,}$", "", stripped).strip()
+        stripped = re.sub(r"\$\d+(?:\.\d{2})?.*$", "", stripped).strip()
+
+        # Re-check alias map on the stripped merchant name
+        for pat, replacement in self.NORMALIZATION_MAP:
+            if re.search(pat, stripped, flags=re.IGNORECASE):
+                return replacement
+
+        return stripped or cleaned
 
     def _is_excluded_transfer(self, text: str) -> bool:
         for pat in self.EXCLUDED_PATTERNS:
@@ -550,6 +590,8 @@ class BudgetEngine:
         tables = self.load_workbook()
         existing_rules = tables["tblMerchantRules"]
         seed_df = self._build_seed_rules_df()
+
+        # 1. Sync canonical SEED_RULES without overwriting user-approved rules
         if existing_rules.empty:
             tables["tblMerchantRules"] = seed_df
         else:
@@ -562,7 +604,49 @@ class BudgetEngine:
 
         tx = tables["tblTransactions"]
         if not tx.empty:
+            # 2. First pass: normalize all merchants and apply tblMerchantRules
             tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
+
+            # 3. Second pass: propagate any known categorized NormalizedMerchant to remaining uncategorized rows
+            categorized = tx[
+                (~tx["Category"].isin(["Uncategorized", "Excluded / Transfer"])) &
+                (tx["NormalizedMerchant"].str.strip() != "")
+            ]
+            if not categorized.empty:
+                known_map = (
+                    categorized.groupby("NormalizedMerchant")["Category"]
+                    .first()
+                    .to_dict()
+                )
+                rules = tables["tblMerchantRules"]
+                existing_norm_rules = set(
+                    rules["NormalizedMerchant"].astype(str).str.strip().str.upper()
+                ) if not rules.empty else set()
+
+                promoted_rows = []
+                next_num = len(rules) + 1
+                now_iso = datetime.utcnow().isoformat(timespec="seconds")
+
+                for norm_merchant, cat in known_map.items():
+                    norm_key = norm_merchant.strip().upper()
+                    if norm_key and norm_key not in existing_norm_rules:
+                        promoted_rows.append({
+                            "RuleID": f"R{next_num:03d}",
+                            "SearchPattern": re.escape(norm_merchant.strip()),
+                            "NormalizedMerchant": norm_merchant.strip(),
+                            "Category": cat,
+                            "Approved": True,
+                            "UpdatedAt": now_iso,
+                        })
+                        existing_norm_rules.add(norm_key)
+                        next_num += 1
+
+                if promoted_rows:
+                    tables["tblMerchantRules"] = pd.concat(
+                        [rules, pd.DataFrame(promoted_rows)], ignore_index=True
+                    )
+                    tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
+
             tables["tblTransactions"] = tx
 
         new_version = self.increment_version()
@@ -570,14 +654,14 @@ class BudgetEngine:
             tables,
             "INFO",
             "refresh_all",
-            f"Version incremented to v{new_version}: Synced canonical MerchantRules and re-evaluated all transactions.",
+            f"Version incremented to v{new_version}: Synced MerchantRules, propagated known merchants, and re-evaluated all transactions.",
         )
         self.save_workbook(tables)
 
         with self.changelog_path.open("a", encoding="utf-8") as f:
             f.write(
                 f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
-                f"- Refreshed all transactions and synced MerchantRules.\n"
+                f"- Refreshed all transactions, synced MerchantRules, and propagated known merchant categories.\n"
             )
         return new_version
 
@@ -629,7 +713,7 @@ class BudgetEngine:
                 f"NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n"
             )
 
-        return True, f"Rule {next_id} saved (v{new_version}) and transactions refreshed.", new_version
+        return True, f"Rule {next_id} saved (v{new_version}) and all matching transactions updated.", new_version
 
     def get_available_categories(self, rules_df: pd.DataFrame) -> List[str]:
         seen = set(self.DEFAULT_CATEGORIES)
@@ -662,11 +746,13 @@ class BudgetEngine:
         exceptions = []
         total_exceptions = 0
         if total_tx > 0:
-            uncat = tx[tx["Category"] == "Uncategorized"]
+            uncat = tx[tx["Category"] == "Uncategorized"].copy()
             if not uncat.empty:
+                uncat["GroupMerchant"] = uncat["RawMerchant"].apply(self._apply_merchant_normalization)
                 grouped = (
-                    uncat.groupby("RawMerchant", as_index=False)
+                    uncat.groupby("GroupMerchant", as_index=False)
                     .agg(
+                        SampleRaw=("RawMerchant", "first"),
                         Count=("TransactionKey", "count"),
                         TotalDebit=("Debit", "sum"),
                         TotalCredit=("Credit", "sum"),
@@ -712,14 +798,20 @@ class BudgetEngine:
             "import_history": hist.tail(15).iloc[::-1].to_dict(orient="records") if not hist.empty else [],
         }
 
-    def get_merchant_details(self, raw_merchant: str) -> Dict:
+    def get_merchant_details(self, merchant_query: str) -> Dict:
         tables = self.load_workbook()
         tx = tables["tblTransactions"]
         rules = tables["tblMerchantRules"]
 
         matches_df = pd.DataFrame(columns=self.TX_COLS)
         if not tx.empty:
-            matches_df = tx[tx["RawMerchant"].astype(str) == raw_merchant].copy()
+            norm_col = tx["RawMerchant"].apply(self._apply_merchant_normalization)
+            mask = (
+                (tx["RawMerchant"].astype(str) == merchant_query) |
+                (tx["NormalizedMerchant"].astype(str) == merchant_query) |
+                (norm_col == merchant_query)
+            )
+            matches_df = tx[mask].copy()
             if not matches_df.empty:
                 matches_df = matches_df.sort_values(by="Date", ascending=False)
 
@@ -729,11 +821,12 @@ class BudgetEngine:
         net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
         accounts = sorted([a for a in matches_df["Account"].unique().tolist() if a]) if total_count > 0 else []
         source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
+        normalized_suggestion = self._apply_merchant_normalization(merchant_query)
 
         return {
             "version": self.get_version(),
-            "raw_merchant": raw_merchant,
-            "normalized_suggestion": self._apply_merchant_normalization(raw_merchant),
+            "raw_merchant": normalized_suggestion,
+            "normalized_suggestion": normalized_suggestion,
             "total_count": total_count,
             "total_debit": total_debit,
             "total_credit": total_credit,

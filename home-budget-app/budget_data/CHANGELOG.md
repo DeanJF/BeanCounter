@@ -186,3 +186,84 @@ Initial documentation package.
 
 ## Version 0.02 (2026-12-13 14:13:02 UTC)
 - Added Rule `R066`: Pattern=`Branch Transaction MEMO - TRANSFER IBB HARWOOD BANKING CENTRE AJAX`, NormalizedMerchant=`BRANCH TRANSACTION MEMO - TRANSFER IBB HARWOOD BANKING CENTRE AJAX`, Category=`Misc`
+
+## Version 0.03 (2026-12-13 14:16:35 UTC)
+- Added Rule `R067`: Pattern=`Automated Banking Machine ATM WITHDRAWAL INTERAC/BNS SCD 0002`, NormalizedMerchant=`AUTOMATED BANKING MACHINE ATM WITHDRAWAL INTERAC/BNS SCD`, Category=`Entertainment`
+
+## Version 0.04 (2026-12-13 14:18:44 UTC)
+- Added Rule `R068`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 001001001007 MICHAELS #4947`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 001001001007 MICHAELS #4947`, Category=`Misc.`
+
+## Version 0.05 (2026-12-13 14:18:53 UTC)
+- Added Rule `R068`: Pattern=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 3E54`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 3E54`, Category=`Entertainment`
+
+## Version 0.06 (2026-12-13 14:19:28 UTC)
+- Added Rule `R069`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214114248083 AGNEW'S GENERAL`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214114248083 AGNEW'S GENERAL`, Category=`Entertainment`
+
+## Version 0.07 (2026-12-13 14:19:45 UTC)
+- Added Rule `R069`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214617119748 STARLING POOLS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214617119748 STARLING POOLS`, Category=`Pool`
+
+## Version 0.08 (2026-12-13 14:20:00 UTC)
+- Added Rule `R070`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214712139927 PERFECT NAILS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214712139927 PERFECT NAILS`, Category=`Entertainment`
+
+## Version 0.09 (2026-12-13 14:20:17 UTC)
+- Added Rule `R070`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 215001001027 HARCOURT GENERA`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 215001001027 HARCOURT GENERA`, Category=`Entertainment`
+
+## Version 0.10 (2026-12-13 14:20:32 UTC)
+- Added Rule `R071`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 215913632793 MONTANA'S #3016`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 215913632793 MONTANA'S #3016`, Category=`Entertainment`
+
+## Version 0.11 (2026-12-13 14:22:37 UTC)
+- Added Rule `R072`: Pattern=`Automated Banking Machine ATM WITHDRAWAL INTERAC/RBC SCD 0003`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL INTERAC/RBC SCD 0003`, Category=`Entertainment`
+
+## Version 0.12 (2026-12-13 14:22:47 UTC)
+- Added Rule `R072`: Pattern=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, Category=`Insurance`
+
+## Version 0.13 (2026-12-13 14:23:09 UTC)
+- Added Rule `R073`: Pattern=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 4D86`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 4D86`, Category=`Entertainment`
+
+## Version 0.14 (2026-12-13 14:23:19 UTC)
+- Added Rule `R073`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 001001001078 MICHAELS #4947`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 001001001078 MICHAELS #4947`, Category=`Misc`
+
+## Version 0.15 (2026-12-13 14:23:41 UTC)
+- Added Rule `R074`: Pattern=`Electronic Funds Transfer DEPOSIT SUPPFORLEARNERS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUPPFORLEARNERS`, Category=`Income`
+
+## Version 0.16 (2026-12-13 14:23:51 UTC)
+- Added Rule `R074`: Pattern=`Branch Transaction REBATE NON-CIBC ATM REBATE 031299999`, NormalizedMerchant=`Branch Transaction REBATE NON-CIBC ATM REBATE 031299999`, Category=`Bank Fees`
+
+## Version 0.17 (2026-12-13 14:24:13 UTC)
+- Added Rule `R075`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 001001001007 MICHAELS #4947`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 001001001007 MICHAELS #4947`, Category=`Misc`
+
+## Version 0.18 (2026-12-13 14:24:23 UTC)
+- Added Rule `R075`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 001001001130 MICHAELS #4947`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 001001001130 MICHAELS #4947`, Category=`Misc`
+
+## Version 0.19 (2026-12-13 14:24:45 UTC)
+- Added Rule `R076`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 218417127017 STARLING POOLS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 218417127017 STARLING POOLS`, Category=`Pool`
+
+## Version 0.20 (2026-12-13 14:24:55 UTC)
+- Added Rule `R076`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 218017626014 ONE EYED JACK'S`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 218017626014 ONE EYED JACK'S`, Category=`Entertainment`
+
+## Version 0.21 (2026-12-13 14:25:18 UTC)
+- Added Rule `R077`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 219617820483 AGNEW'S GENERAL`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 219617820483 AGNEW'S GENERAL`, Category=`Entertainment`
+
+## Version 0.22 (2026-12-13 14:25:29 UTC)
+- Added Rule `R077`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 215921110706 STARLING POOLS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 215921110706 STARLING POOLS`, Category=`Pool`
+
+## Version 0.23 (2026-12-13 14:25:52 UTC)
+- Added Rule `R078`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 215001001027 HARCOURT GENERA`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 215001001027 HARCOURT GENERA`, Category=`Entertainment`
+
+## Version 0.24 (2026-12-13 14:26:03 UTC)
+- Added Rule `R078`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 217016125227 STARLING POOLS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 217016125227 STARLING POOLS`, Category=`Pool`
+
+## Version 0.25 (2026-12-13 14:26:26 UTC)
+- Refreshed all transactions and synced MerchantRules.
+
+## Version 0.26 (2026-12-13 14:26:37 UTC)
+- Added Rule `R079`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 221514038066 ACT TOWN OF AJA`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 221514038066 ACT TOWN OF AJA`, Category=`Property Taxes`
+
+## Version 0.27 (2026-12-13 14:26:53 UTC)
+- Added Rule `R079`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 209916987904 PROSPA`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 209916987904 PROSPA`, Category=`Entertainment`
+
+## Version 0.28 (2026-12-13 14:27:11 UTC)
+- Added Rule `R080`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214617119748 STARLING POOLS`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214617119748 STARLING POOLS`, Category=`Pool`
+
+## Version 0.29 (2026-12-13 14:27:28 UTC)
+- Added Rule `R080`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 214314717324 AGNEW'S GENERAL`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 214314717324 AGNEW'S GENERAL`, Category=`Entertainment`
