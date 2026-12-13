@@ -18,9 +18,25 @@
     .panel { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
     h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #e2e8f0; }
+    th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
     th { background: #f8fafc; color: #475569; }
-    input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; }
+
+    /* Highlight bar for active or hovered exception row */
+    #exceptions-table tbody tr {
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    #exceptions-table tbody tr:hover {
+      background-color: #f8fafc;
+      box-shadow: inset 4px 0 0 #93c5fd;
+    }
+    #exceptions-table tbody tr:focus-within,
+    #exceptions-table tbody tr.active-row {
+      background-color: #eff6ff;
+      box-shadow: inset 5px 0 0 #2563eb;
+    }
+
+    input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
+    input:focus, select:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; }
     button.primary:disabled { background: #94a3b8; cursor: wait; }
     .flash { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; }
@@ -101,7 +117,7 @@
         </thead>
         <tbody>
           {% for ex in metrics.exceptions %}
-          <tr data-merchant="{{ ex.RawMerchant }}">
+          <tr data-merchant="{{ ex.RawMerchant }}" onclick="setActiveRow(this)">
             <td><strong>{{ ex.RawMerchant }}</strong></td>
             <td>{{ ex.Count }}</td>
             <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
@@ -116,7 +132,7 @@
                   {% endfor %}
                   <option value="__OTHER__">+ Create New Category...</option>
                 </select>
-                <input type="text" name="custom_category" class="hidden" placeholder="New category name" onchange="syncNewCategoryAcrossDropdowns(this)">
+                <input type="text" name="custom_category" class="hidden" placeholder="New category name" oninput="syncNewCategoryAcrossDropdowns(this)" onchange="syncNewCategoryAcrossDropdowns(this)">
                 <button type="submit" class="primary">Approve</button>
               </form>
             </td>
@@ -193,7 +209,17 @@
   </div>
 
   <script>
+    function setActiveRow(rowEl) {
+      document.querySelectorAll("#exceptions-table tbody tr.active-row").forEach(r => {
+        r.classList.remove("active-row");
+      });
+      if (rowEl) {
+        rowEl.classList.add("active-row");
+      }
+    }
+
     function toggleOtherCategory(selectEl) {
+      setActiveRow(selectEl.closest("tr"));
       const customInput = selectEl.parentElement.querySelector('input[name="custom_category"]');
       if (selectEl.value === "__OTHER__") {
         customInput.classList.remove("hidden");
@@ -245,7 +271,21 @@
           headers: { "X-Requested-With": "XMLHttpRequest" },
           body: formData
         });
+
+        const contentType = resp.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          const rawText = await resp.text();
+          showBanner(`Server returned non-JSON response (HTTP ${resp.status}). Try refreshing the page.`, false);
+          console.error("Non-JSON response:", rawText.slice(0, 300));
+          btn.disabled = false;
+          return;
+        }
+
         const data = await resp.json();
+        if (data.redirect) {
+          window.location.href = data.redirect;
+          return;
+        }
 
         if (!resp.ok || !data.ok) {
           showBanner(data.message || "Could not save rule.", false);
@@ -260,6 +300,7 @@
 
         const pattern = formData.get("search_pattern") || "";
         const currentRow = formEl.closest("tr");
+        const nextRow = currentRow ? currentRow.nextElementSibling : null;
         if (currentRow) currentRow.remove();
 
         document.querySelectorAll("#exceptions-table tbody tr").forEach(row => {
@@ -274,6 +315,10 @@
             }
           }
         });
+
+        if (nextRow && document.body.contains(nextRow)) {
+          setActiveRow(nextRow);
+        }
 
         const covEl = document.getElementById("kpi-coverage");
         if (covEl && typeof data.coverage !== "undefined") {

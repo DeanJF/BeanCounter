@@ -631,6 +631,37 @@ class BudgetEngine:
             "import_history": hist.tail(15).iloc[::-1].to_dict(orient="records") if not hist.empty else [],
         }
 
+    def get_merchant_details(self, raw_merchant: str) -> Dict:
+        tables = self.load_workbook()
+        tx = tables["tblTransactions"]
+        rules = tables["tblMerchantRules"]
+
+        matches_df = pd.DataFrame(columns=self.TX_COLS)
+        if not tx.empty:
+            matches_df = tx[tx["RawMerchant"].astype(str) == raw_merchant].copy()
+            if not matches_df.empty:
+                matches_df = matches_df.sort_values(by="Date", ascending=False)
+
+        total_count = len(matches_df)
+        total_debit = float(matches_df["Debit"].sum()) if total_count > 0 else 0.0
+        total_credit = float(matches_df["Credit"].sum()) if total_count > 0 else 0.0
+        net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
+        accounts = sorted(matches_df["Account"].dropna().unique().tolist()) if total_count > 0 else []
+        source_files = sorted(matches_df["SourceFile"].dropna().unique().tolist()) if total_count > 0 else []
+
+        return {
+            "raw_merchant": raw_merchant,
+            "normalized_suggestion": self._apply_merchant_normalization(raw_merchant),
+            "total_count": total_count,
+            "total_debit": total_debit,
+            "total_credit": total_credit,
+            "net_amount": net_amount,
+            "accounts": accounts,
+            "source_files": source_files,
+            "transactions": matches_df.to_dict(orient="records") if total_count > 0 else [],
+            "categories": self.get_available_categories(rules),
+        }
+
     def export_recalculated_ods(self) -> Path:
         export_dir = self.data_dir / "exports"
         export_dir.mkdir(exist_ok=True)

@@ -3,4 +3,5 @@ budget_data/imports/
 budget_data/backups/
 budget_data/.auth
 budget_data/.smb*
+budget_data/.*.lock
 gemini-code-*
