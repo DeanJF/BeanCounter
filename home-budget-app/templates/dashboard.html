@@ -2,19 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Home Budgeting Tool (.ods)</title>
+  <title>Home Budgeting Tool (.ods) — v{{ metrics.version }}</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 1.5rem; }
     header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; color: #fff; padding: 1rem 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; }
-    header h1 { margin: 0; font-size: 1.25rem; }
+    header h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 0.6rem; }
+    .version-badge { background: #334155; color: #93c5fd; font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid #475569; }
     .actions a, .actions button { background: #2563eb; color: #fff; text-decoration: none; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; margin-left: 0.5rem; }
     .actions a.logout { background: #475569; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .kpi { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .kpi .label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; }
-    .kpi .val { font-size: 1.5rem; font-weight: 700; margin-top: 0.25rem; }
+    .kpi .val { font-size: 1.45rem; font-weight: 700; margin-top: 0.25rem; }
     .ok { color: #15803d; }
     .warn { color: #b91c1c; }
+    .credit-val { color: #15803d; font-weight: 600; }
+    .debit-val { color: #b91c1c; font-weight: 600; }
     .panel { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
     h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
@@ -50,10 +53,13 @@
 </head>
 <body>
   <header>
-    <h1>Home Budgeting Tool &mdash; LibreOffice (.ods) Master</h1>
+    <h1>
+      Home Budgeting Tool — LibreOffice (.ods) Master
+      <span id="app-version" class="version-badge">v{{ metrics.version }}</span>
+    </h1>
     <div class="actions">
       <form method="POST" action="/refresh" style="display:inline;">
-        <button type="submit">Refresh All &amp; Sync Rules</button>
+        <button type="submit">Refresh All & Sync Rules</button>
       </form>
       <a href="/download-ods">Download HomeBudget.ods</a>
       <a href="/logout" class="logout">Lock</a>
@@ -71,12 +77,16 @@
   <!-- Reconciliation Metrics -->
   <div class="grid">
     <div class="kpi">
-      <div class="label">Categorization Coverage (Target &ge; 95%)</div>
+      <div class="label">Categorization Coverage (Target ≥ 95%)</div>
       <div id="kpi-coverage" class="val {{ 'ok' if metrics.coverage_ok else 'warn' }}">{{ metrics.coverage }}%</div>
     </div>
     <div class="kpi">
       <div class="label">Total Transactions</div>
       <div class="val">{{ metrics.total_tx }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Overall Net Amount</div>
+      <div class="val {{ 'ok' if metrics.net_amount >= 0 else 'warn' }}">${{ "%.2f"|format(metrics.net_amount) }}</div>
     </div>
     <div class="kpi">
       <div class="label">Duplicate Keys (Target 0)</div>
@@ -101,13 +111,13 @@
         <option value="MBNA">MBNA</option>
       </select>
       <input type="file" name="statements" accept=".csv" multiple required>
-      <button type="submit" class="primary">Import &amp; Archive</button>
+      <button type="submit" class="primary">Import & Archive</button>
     </form>
   </div>
 
   <!-- Exceptions Review -->
   <div class="panel">
-    <h2>2. Exceptions Review (Uncategorized Merchants{% if metrics.total_exceptions %} &mdash; <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} &bull; Double-click row or click name to inspect)</h2>
+    <h2>2. Exceptions Review (Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} • Double-click row or click name to inspect)</h2>
     {% if metrics.exceptions %}
       <table id="exceptions-table">
         <thead>
@@ -115,6 +125,8 @@
             <th>Raw Merchant</th>
             <th>Tx Count</th>
             <th>Total Debit</th>
+            <th>Total Credit</th>
+            <th>Net Amount</th>
             <th>Approve New Rule (MerchantRules Governance)</th>
           </tr>
         </thead>
@@ -126,6 +138,8 @@
             </td>
             <td>{{ ex.Count }}</td>
             <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
+            <td class="{{ 'credit-val' if ex.TotalCredit > 0 else '' }}">${{ "%.2f"|format(ex.TotalCredit) }}</td>
+            <td class="{{ 'credit-val' if ex.NetAmount > 0 else ('debit-val' if ex.NetAmount < 0 else '') }}">${{ "%.2f"|format(ex.NetAmount) }}</td>
             <td>
               <form method="POST" action="/approve-rule" onsubmit="submitRuleAsync(event, this)" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
                 <input type="text" name="search_pattern" value="{{ ex.RawMerchant }}" placeholder="Regex / Pattern" required>
@@ -155,7 +169,13 @@
     <h2>3. Reconciliation by Category</h2>
     <table>
       <thead>
-        <tr><th>Category</th><th>Transactions</th><th>Total Debit</th><th>Total Credit</th></tr>
+        <tr>
+          <th>Category</th>
+          <th>Transactions</th>
+          <th>Total Debit</th>
+          <th>Total Credit</th>
+          <th>Net Amount</th>
+        </tr>
       </thead>
       <tbody>
         {% for row in metrics.category_summary %}
@@ -163,7 +183,8 @@
           <td>{{ row.Category }}</td>
           <td>{{ row.Transactions }}</td>
           <td>${{ "%.2f"|format(row.TotalDebit) }}</td>
-          <td>${{ "%.2f"|format(row.TotalCredit) }}</td>
+          <td class="{{ 'credit-val' if row.TotalCredit > 0 else '' }}">${{ "%.2f"|format(row.TotalCredit) }}</td>
+          <td class="{{ 'credit-val' if row.NetAmount > 0 else ('debit-val' if row.NetAmount < 0 else '') }}">${{ "%.2f"|format(row.NetAmount) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -175,7 +196,16 @@
     <h2>4. Recent Transactions (tblTransactions)</h2>
     <table>
       <thead>
-        <tr><th>Date</th><th>Account</th><th>Raw Merchant</th><th>Normalized</th><th>Category</th><th>Debit</th><th>Credit</th></tr>
+        <tr>
+          <th>Date</th>
+          <th>Account</th>
+          <th>Raw Merchant</th>
+          <th>Normalized</th>
+          <th>Category</th>
+          <th>Debit</th>
+          <th>Credit</th>
+          <th>Net Amount</th>
+        </tr>
       </thead>
       <tbody>
         {% for t in metrics.recent_tx %}
@@ -186,7 +216,8 @@
           <td>{{ t.NormalizedMerchant }}</td>
           <td>{{ t.Category }}</td>
           <td>${{ "%.2f"|format(t.Debit) }}</td>
-          <td>${{ "%.2f"|format(t.Credit) }}</td>
+          <td class="{{ 'credit-val' if t.Credit > 0 else '' }}">${{ "%.2f"|format(t.Credit) }}</td>
+          <td class="{{ 'credit-val' if t.Amount > 0 else ('debit-val' if t.Amount < 0 else '') }}">${{ "%.2f"|format(t.Amount) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -313,6 +344,11 @@
         }
 
         showBanner(data.message, true);
+        if (data.version) {
+          const verEl = document.getElementById("app-version");
+          if (verEl) verEl.textContent = `v${data.version}`;
+          document.title = `Home Budgeting Tool (.ods) — v${data.version}`;
+        }
         if (data.category) {
           addCategoryToAllSelects(data.category);
         }

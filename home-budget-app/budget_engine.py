@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import uuid
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -14,6 +15,8 @@ import pandas as pd
 
 class BudgetEngine:
     """Core ETL, Governance, Reconciliation, and LibreOffice (.ods) persistence engine."""
+
+    APP_VERSION = "0.00"
 
     REQUIRED_SHEETS = [
         "tblMerchantRules",
@@ -89,11 +92,35 @@ class BudgetEngine:
         self.backups_dir = self.data_dir / "backups"
         self.workbook_path = self.data_dir / "HomeBudget.ods"
         self.changelog_path = self.data_dir / "CHANGELOG.md"
+        self.version_path = self.data_dir / ".version"
 
         for d in (self.data_dir, self.imports_dir, self.archive_dir, self.backups_dir):
             d.mkdir(parents=True, exist_ok=True)
 
         self._init_storage()
+
+    def get_version(self) -> str:
+        if not self.version_path.exists():
+            return "0.00"
+        try:
+            raw = self.version_path.read_text(encoding="utf-8").strip()
+            val = Decimal(raw).quantize(Decimal("0.00"))
+            return f"{val:.2f}"
+        except (InvalidOperation, OSError):
+            return "0.00"
+
+    def increment_version(self) -> str:
+        lock_file = self.data_dir / ".version.lock"
+        with lock_file.open("w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                current = Decimal(self.get_version())
+                updated = (current + Decimal("0.01")).quantize(Decimal("0.00"))
+                version_str = f"{updated:.2f}"
+                self.version_path.write_text(version_str + "\n", encoding="utf-8")
+                return version_str
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
 
     def _build_seed_rules_df(self) -> pd.DataFrame:
         now = datetime.utcnow().isoformat(timespec="seconds")
@@ -114,9 +141,12 @@ class BudgetEngine:
         with lock_file.open("w") as lf:
             fcntl.flock(lf, fcntl.LOCK_EX)
             try:
+                if not self.version_path.exists():
+                    self.version_path.write_text("0.00\n", encoding="utf-8")
+
                 if not self.changelog_path.exists():
                     self.changelog_path.write_text(
-                        "# CHANGELOG\n\n## Version 3.0\nInitial documentation package.\n",
+                        "# CHANGELOG\n\n## Version 0.00\nInitial Home Budget System release.\n",
                         encoding="utf-8",
                     )
 
@@ -177,7 +207,7 @@ class BudgetEngine:
 
     def create_dated_backup(self) -> str:
         stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-        backup_file = self.backups_dir / f"HomeBudget_Backup_{stamp}.ods"
+        backup_file = self.backups_dir / f"HomeBudget_Backup_v{self.get_version()}_{stamp}.ods"
         if self.workbook_path.exists():
             shutil.copy2(self.workbook_path, backup_file)
         return backup_file.name
@@ -376,7 +406,7 @@ class BudgetEngine:
         df_raw.columns = assigned
         return df_raw
 
-    def fnImportBankFolder(self, account_type: str = "Auto-Detect") -> Dict[str, int]:
+    def fnImportBankFolder(self, account_type: str = "Auto-Detect") -> Dict:
         tables = self.load_workbook()
         self.create_dated_backup()
 
@@ -494,14 +524,29 @@ class BudgetEngine:
                 else:
                     tables["tblImportHistory"] = pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
 
+        new_version = self.increment_version() if imported_files > 0 else self.get_version()
+        if imported_files > 0:
+            self.log_audit(
+                tables,
+                "INFO",
+                "fnImportBankFolder",
+                f"Version incremented to v{new_version} after importing {imported_files} file(s).",
+            )
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(
+                    f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
+                    f"- Imported {imported_files} statement file(s) ({new_tx_count} new transactions).\n"
+                )
+
         self.save_workbook(tables)
         return {
             "files_processed": imported_files,
             "files_failed": failed_files,
             "new_transactions": new_tx_count,
+            "version": new_version,
         }
 
-    def refresh_all(self) -> None:
+    def refresh_all(self) -> str:
         tables = self.load_workbook()
         existing_rules = tables["tblMerchantRules"]
         seed_df = self._build_seed_rules_df()
@@ -519,10 +564,24 @@ class BudgetEngine:
         if not tx.empty:
             tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
             tables["tblTransactions"] = tx
-        self.log_audit(tables, "INFO", "refresh_all", "Synced canonical MerchantRules and re-evaluated all transactions.")
+
+        new_version = self.increment_version()
+        self.log_audit(
+            tables,
+            "INFO",
+            "refresh_all",
+            f"Version incremented to v{new_version}: Synced canonical MerchantRules and re-evaluated all transactions.",
+        )
         self.save_workbook(tables)
 
-    def approve_exception_rule(self, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str]:
+        with self.changelog_path.open("a", encoding="utf-8") as f:
+            f.write(
+                f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
+                f"- Refreshed all transactions and synced MerchantRules.\n"
+            )
+        return new_version
+
+    def approve_exception_rule(self, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str, str]:
         tables = self.load_workbook()
         rules = tables["tblMerchantRules"]
 
@@ -535,7 +594,7 @@ class BudgetEngine:
                 msg = f"Governance block: '{normalized_merchant}' is already approved under '{existing.iloc[0]['Category']}'."
                 self.log_audit(tables, "WARNING", "approve_exception_rule", msg)
                 self.save_workbook(tables)
-                return False, msg
+                return False, msg, self.get_version()
 
         next_id = f"R{len(rules) + 1:03d}"
         new_rule = pd.DataFrame([{
@@ -554,22 +613,23 @@ class BudgetEngine:
         if not tables["tblTransactions"].empty:
             tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
 
+        new_version = self.increment_version()
         self.log_audit(
             tables,
             "INFO",
             "approve_exception_rule",
-            f"Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category})",
+            f"v{new_version}: Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category})",
         )
         self.save_workbook(tables)
 
         with self.changelog_path.open("a", encoding="utf-8") as f:
             f.write(
-                f"\n- [{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC] "
-                f"Added Rule `{next_id}`: Pattern=`{search_pattern}`, "
+                f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n"
+                f"- Added Rule `{next_id}`: Pattern=`{search_pattern}`, "
                 f"NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n"
             )
 
-        return True, f"Rule {next_id} saved and transactions refreshed."
+        return True, f"Rule {next_id} saved (v{new_version}) and transactions refreshed.", new_version
 
     def get_available_categories(self, rules_df: pd.DataFrame) -> List[str]:
         seen = set(self.DEFAULT_CATEGORIES)
@@ -595,6 +655,9 @@ class BudgetEngine:
         duplicate_keys = int(tx["TransactionKey"].duplicated().sum()) if total_tx > 0 else 0
         files_failed = int((hist["Status"] == "FAILED").sum()) if not hist.empty else 0
         fatal_audits = int((audit["Severity"] == "FATAL").sum()) if not audit.empty else 0
+        total_debit = float(tx["Debit"].sum()) if total_tx > 0 else 0.0
+        total_credit = float(tx["Credit"].sum()) if total_tx > 0 else 0.0
+        net_amount = float(tx["Amount"].sum()) if total_tx > 0 else 0.0
 
         exceptions = []
         total_exceptions = 0
@@ -603,7 +666,12 @@ class BudgetEngine:
             if not uncat.empty:
                 grouped = (
                     uncat.groupby("RawMerchant", as_index=False)
-                    .agg(Count=("TransactionKey", "count"), TotalDebit=("Debit", "sum"))
+                    .agg(
+                        Count=("TransactionKey", "count"),
+                        TotalDebit=("Debit", "sum"),
+                        TotalCredit=("Credit", "sum"),
+                        NetAmount=("Amount", "sum"),
+                    )
                     .sort_values(by="Count", ascending=False)
                 )
                 total_exceptions = len(grouped)
@@ -613,13 +681,22 @@ class BudgetEngine:
         if total_tx > 0:
             cat_grp = (
                 tx.groupby("Category", as_index=False)
-                .agg(Transactions=("TransactionKey", "count"), TotalDebit=("Debit", "sum"), TotalCredit=("Credit", "sum"))
+                .agg(
+                    Transactions=("TransactionKey", "count"),
+                    TotalDebit=("Debit", "sum"),
+                    TotalCredit=("Credit", "sum"),
+                    NetAmount=("Amount", "sum"),
+                )
                 .sort_values(by="TotalDebit", ascending=False)
             )
             category_summary = cat_grp.to_dict(orient="records")
 
         return {
+            "version": self.get_version(),
             "total_tx": total_tx,
+            "total_debit": total_debit,
+            "total_credit": total_credit,
+            "net_amount": net_amount,
             "coverage": coverage,
             "coverage_ok": coverage >= 95.0,
             "duplicate_keys": duplicate_keys,
@@ -654,6 +731,7 @@ class BudgetEngine:
         source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
 
         return {
+            "version": self.get_version(),
             "raw_merchant": raw_merchant,
             "normalized_suggestion": self._apply_merchant_normalization(raw_merchant),
             "total_count": total_count,

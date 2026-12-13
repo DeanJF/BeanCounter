@@ -168,3 +168,18 @@ Initial documentation package.
 - [2026-12-13 13:52:00 UTC] Added Rule `R058`: Pattern=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, NormalizedMerchant=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, Category=`Entertainment`
 
 - [2026-12-13 13:52:22 UTC] Added Rule `R060`: Pattern=`Automated Banking Machine ATM WITHDRAWAL INTERAC/TD SCD 0004`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL INTERAC/TD SCD 0004`, Category=`Entertainment`
+
+- [2026-12-13 14:01:58 UTC] Added Rule `R061`: Pattern=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, Category=`Insurance`
+
+- [2026-12-13 14:02:08 UTC] Added Rule `R061`: Pattern=`Branch Transaction SERVICE CHARGE DISCOUNT`, NormalizedMerchant=`Branch Transaction SERVICE CHARGE DISCOUNT`, Category=`Bank Fees`
+
+- [2026-12-13 14:03:17 UTC] Added Rule `R062`: Pattern=`Electronic Funds Transfer DEPOSIT ACE/CCB`, NormalizedMerchant=`ELECTRONIC FUNDS TRANSFER DEPOSIT ACE/CCB`, Category=`Bank Fees`
+
+- [2026-12-13 14:04:32 UTC] Added Rule `R063`: Pattern=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, Category=`Insurance`
+
+- [2026-12-13 14:04:42 UTC] Added Rule `R063`: Pattern=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, NormalizedMerchant=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, Category=`Entertainment`
+
+- [2026-12-13 14:07:09 UTC] Added Rule `R064`: Pattern=`Branch Transaction MEMO - TRANSFER IBB DURHAM BANKING CENTRE AJAX`, NormalizedMerchant=`BRANCH TRANSACTION MEMO - TRANSFER IBB DURHAM BANKING CENTRE AJAX`, Category=`Income`
+
+## Version 0.01 (2026-12-13 14:10:57 UTC)
+- Added Rule `R065`: Pattern=`Internet Banking INTERNET BILL PAY 000000232421 EMPLOYMENT & SOCIAL DEV C`, NormalizedMerchant=`INTERNET BANKING INTERNET BILL PAY`, Category=`Misc`
