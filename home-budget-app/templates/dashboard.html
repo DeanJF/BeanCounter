@@ -21,9 +21,9 @@
     th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
     th { background: #f8fafc; color: #475569; }
 
-    /* Highlight bar for active or hovered exception row */
     #exceptions-table tbody tr {
       transition: background-color 0.12s ease, box-shadow 0.12s ease;
+      cursor: pointer;
     }
     #exceptions-table tbody tr:hover {
       background-color: #f8fafc;
@@ -34,6 +34,9 @@
       background-color: #eff6ff;
       box-shadow: inset 5px 0 0 #2563eb;
     }
+
+    a.merchant-link { color: #0f172a; text-decoration: none; font-weight: 700; }
+    a.merchant-link:hover { color: #2563eb; text-decoration: underline; }
 
     input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
     input:focus, select:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
@@ -47,10 +50,10 @@
 </head>
 <body>
   <header>
-    <h1>Home Budgeting Tool — LibreOffice (.ods) Master</h1>
+    <h1>Home Budgeting Tool &mdash; LibreOffice (.ods) Master</h1>
     <div class="actions">
       <form method="POST" action="/refresh" style="display:inline;">
-        <button type="submit">Refresh All & Sync Rules</button>
+        <button type="submit">Refresh All &amp; Sync Rules</button>
       </form>
       <a href="/download-ods">Download HomeBudget.ods</a>
       <a href="/logout" class="logout">Lock</a>
@@ -68,7 +71,7 @@
   <!-- Reconciliation Metrics -->
   <div class="grid">
     <div class="kpi">
-      <div class="label">Categorization Coverage (Target ≥ 95%)</div>
+      <div class="label">Categorization Coverage (Target &ge; 95%)</div>
       <div id="kpi-coverage" class="val {{ 'ok' if metrics.coverage_ok else 'warn' }}">{{ metrics.coverage }}%</div>
     </div>
     <div class="kpi">
@@ -98,13 +101,13 @@
         <option value="MBNA">MBNA</option>
       </select>
       <input type="file" name="statements" accept=".csv" multiple required>
-      <button type="submit" class="primary">Import & Archive</button>
+      <button type="submit" class="primary">Import &amp; Archive</button>
     </form>
   </div>
 
   <!-- Exceptions Review -->
   <div class="panel">
-    <h2>2. Exceptions Review (Uncategorized Merchants{% if metrics.total_exceptions %} — <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %})</h2>
+    <h2>2. Exceptions Review (Uncategorized Merchants{% if metrics.total_exceptions %} &mdash; <span id="exceptions-count">{{ metrics.total_exceptions }}</span> remaining{% endif %} &bull; Double-click row or click name to inspect)</h2>
     {% if metrics.exceptions %}
       <table id="exceptions-table">
         <thead>
@@ -117,8 +120,10 @@
         </thead>
         <tbody>
           {% for ex in metrics.exceptions %}
-          <tr data-merchant="{{ ex.RawMerchant }}" onclick="setActiveRow(this)">
-            <td><strong>{{ ex.RawMerchant }}</strong></td>
+          <tr data-merchant="{{ ex.RawMerchant }}" onclick="setActiveRow(this)" ondblclick="openMerchantDetails(event, this)" title="Double-click row to inspect all transactions in a new tab">
+            <td>
+              <a class="merchant-link" href="/merchant-details?merchant={{ ex.RawMerchant | urlencode }}" target="_blank" rel="noopener">{{ ex.RawMerchant }}</a>
+            </td>
             <td>{{ ex.Count }}</td>
             <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
             <td>
@@ -216,6 +221,20 @@
       if (rowEl) {
         rowEl.classList.add("active-row");
       }
+    }
+
+    function openMerchantDetails(event, rowEl) {
+      const tag = event.target.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "OPTION" || tag === "BUTTON" || tag === "A") {
+        return;
+      }
+      if (window.getSelection) {
+        window.getSelection().removeAllRanges();
+      }
+      const merchant = rowEl.dataset.merchant || "";
+      if (!merchant) return;
+      const url = `/merchant-details?merchant=${encodeURIComponent(merchant)}`;
+      window.open(url, "_blank", "noopener");
     }
 
     function toggleOtherCategory(selectEl) {

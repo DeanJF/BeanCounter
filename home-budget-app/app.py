@@ -33,10 +33,6 @@ EXPECTED_USERNAME = "BankAdmin"
 engine = BudgetEngine(str(DATA_DIR))
 
 
-# -----------------------------------------------------------------------------
-# Encrypted .auth Credential Helpers
-# -----------------------------------------------------------------------------
-
 def _derive_fernet_key(password: str, salt: bytes) -> bytes:
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 390_000, dklen=32)
     return base64.urlsafe_b64encode(dk)
@@ -102,10 +98,6 @@ def login_required(view):
         return view(*args, **kwargs)
     return wrapped
 
-
-# -----------------------------------------------------------------------------
-# Routes
-# -----------------------------------------------------------------------------
 
 @app.route("/auth", methods=["GET", "POST"])
 def auth():
@@ -225,6 +217,18 @@ def approve_rule():
         flash(err_msg, "error")
 
     return redirect(url_for("dashboard"))
+
+
+@app.route("/merchant-details", methods=["GET"])
+@login_required
+def merchant_details():
+    raw_merchant = request.args.get("merchant", "").strip()
+    if not raw_merchant:
+        flash("No merchant specified.", "error")
+        return redirect(url_for("dashboard"))
+
+    details = engine.get_merchant_details(raw_merchant)
+    return render_template("merchant_details.html", details=details)
 
 
 @app.route("/refresh", methods=["POST"])

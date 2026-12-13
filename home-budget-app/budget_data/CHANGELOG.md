@@ -132,3 +132,39 @@ Initial documentation package.
 - [2026-12-13 13:44:37 UTC] Added Rule `R050`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 001001001072 JEROME & ALISHA`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 001001001072 JEROME & ALISHA`, Category=`Groceries`
 
 - [2026-12-13 13:44:47 UTC] Added Rule `R050`: Pattern=`Electronic Funds Transfer DEPOSIT SUPPFORPARENTS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUPPFORPARENTS`, Category=`Income`
+
+- [2026-12-13 13:47:45 UTC] Added Rule `R051`: Pattern=`Electronic Funds Transfer PREAUTHORIZED DEBIT LN # 5096025042 CIBC LOANS / PRÊT CIBC`, NormalizedMerchant=`Electronic Funds Transfer PREAUTHORIZED DEBIT LN # 5096025042 CIBC LOANS / PRÊT CIBC`, Category=`Mortgage`
+
+- [2026-12-13 13:47:55 UTC] Added Rule `R051`: Pattern=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUNLIFE MED INS`, Category=`Insurance`
+
+- [2026-12-13 13:48:15 UTC] Added Rule `R052`: Pattern=`Electronic Funds Transfer CPP RPC/CPP`, NormalizedMerchant=`Electronic Funds Transfer CPP RPC/CPP`, Category=`Income`
+
+- [2026-12-13 13:48:25 UTC] Added Rule `R052`: Pattern=`Branch Transaction SERVICE CHARGE DISCOUNT`, NormalizedMerchant=`Branch Transaction SERVICE CHARGE DISCOUNT`, Category=`Bank Fees`
+
+- [2026-12-13 13:48:45 UTC] Added Rule `R053`: Pattern=`Automated Banking Machine ATM WITHDRAWAL DURHAM BANKING CENTRE 4E07`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL DURHAM BANKING CENTRE 4E07`, Category=`Entertainment`
+
+- [2026-12-13 13:48:55 UTC] Added Rule `R053`: Pattern=`Electronic Funds Transfer DEPOSIT SUPPFORLEARNERS`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT SUPPFORLEARNERS`, Category=`Income`
+
+- [2026-12-13 13:49:15 UTC] Added Rule `R054`: Pattern=`Automated Banking Machine ATM WITHDRAWAL Harwood Banking Centre 4C91`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL Harwood Banking Centre 4C91`, Category=`Entertainment`
+
+- [2026-12-13 13:49:26 UTC] Added Rule `R054`: Pattern=`Point of Sale - Interac RETAIL PURCHASE 211213385263 3491 CARTER'S/`, NormalizedMerchant=`Point of Sale - Interac RETAIL PURCHASE 211213385263 3491 CARTER'S/`, Category=`Clothing`
+
+- [2026-12-13 13:49:46 UTC] Added Rule `R055`: Pattern=`Electronic Funds Transfer PREAUTHORIZED DEBIT GERBER LIFE INS`, NormalizedMerchant=`Electronic Funds Transfer PREAUTHORIZED DEBIT GERBER LIFE INS`, Category=`Insurance`
+
+- [2026-12-13 13:50:17 UTC] Added Rule `R056`: Pattern=`Branch Transaction WITHDRAWAL`, NormalizedMerchant=`Branch Transaction WITHDRAWAL`, Category=`Entertainment`
+
+- [2026-12-13 13:50:27 UTC] Added Rule `R055`: Pattern=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 3E54`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL WESTNEY HEIGHTS PLAZA 3E54`, Category=`Entertainment`
+
+- [2026-12-13 13:50:48 UTC] Added Rule `R057`: Pattern=`Electronic Funds Transfer CPP RPC/CPP`, NormalizedMerchant=`Electronic Funds Transfer CPP RPC/CPP`, Category=`Income`
+
+- [2026-12-13 13:50:58 UTC] Added Rule `R056`: Pattern=`Electronic Funds Transfer PREAUTHORIZED DEBIT LN # 5096025042 CIBC LOANS / PRÊT CIBC`, NormalizedMerchant=`Electronic Funds Transfer PREAUTHORIZED DEBIT LN # 5096025042 CIBC LOANS / PRÊT CIBC`, Category=`Mortgage`
+
+- [2026-12-13 13:51:18 UTC] Added Rule `R058`: Pattern=`Automated Banking Machine ATM WITHDRAWAL DURHAM BANKING CENTRE 4E07`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL DURHAM BANKING CENTRE 4E07`, Category=`Entertainment`
+
+- [2026-12-13 13:51:28 UTC] Added Rule `R057`: Pattern=`Electronic Funds Transfer DEPOSIT ACE/CCB`, NormalizedMerchant=`Electronic Funds Transfer DEPOSIT ACE/CCB`, Category=`Income`
+
+- [2026-12-13 13:51:50 UTC] Added Rule `R059`: Pattern=`Electronic Funds Transfer PREAUTHORIZED DEBIT GERBER LIFE INS`, NormalizedMerchant=`Electronic Funds Transfer PREAUTHORIZED DEBIT GERBER LIFE INS`, Category=`Insurance`
+
+- [2026-12-13 13:52:00 UTC] Added Rule `R058`: Pattern=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, NormalizedMerchant=`Automated Banking Machine US $ WITHDRAWAL IN CANADIAN $ DURHAM BANKING CENTRE 4E07`, Category=`Entertainment`
+
+- [2026-12-13 13:52:22 UTC] Added Rule `R060`: Pattern=`Automated Banking Machine ATM WITHDRAWAL INTERAC/TD SCD 0004`, NormalizedMerchant=`Automated Banking Machine ATM WITHDRAWAL INTERAC/TD SCD 0004`, Category=`Entertainment`
