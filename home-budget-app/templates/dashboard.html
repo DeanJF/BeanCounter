@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Home Budgeting Tool (.ods)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; color: #fff; padding: 1rem 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .actions a, .actions button { background: #2563eb; color: #fff; text-decoration: none; border: none; padding: 0.5rem 0.9rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; margin-left: 0.5rem; }
+    .actions a.logout { background: #475569; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .kpi { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .kpi .label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; }
+    .kpi .val { font-size: 1.5rem; font-weight: 700; margin-top: 0.25rem; }
+    .ok { color: #15803d; }
+    .warn { color: #b91c1c; }
+    .panel { background: #fff; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+    h2 { margin-top: 0; font-size: 1.05rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #475569; }
+    input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; }
+    .flash { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; }
+    .flash.success { background: #dcfce7; color: #166534; }
+    .flash.error { background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Home Budgeting Tool — LibreOffice (.ods) Master</h1>
+    <div class="actions">
+      <form method="POST" action="/refresh" style="display:inline;">
+        <button type="submit">Refresh All</button>
+      </form>
+      <a href="/download-ods">Download HomeBudget.ods</a>
+      <a href="/logout" class="logout">Lock</a>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash {{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <!-- Reconciliation Metrics -->
+  <div class="grid">
+    <div class="kpi">
+      <div class="label">Categorization Coverage (Target ≥ 95%)</div>
+      <div class="val {{ 'ok' if metrics.coverage_ok else 'warn' }}">{{ metrics.coverage }}%</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Total Transactions</div>
+      <div class="val">{{ metrics.total_tx }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Duplicate Keys (Target 0)</div>
+      <div class="val {{ 'ok' if metrics.duplicate_keys == 0 else 'warn' }}">{{ metrics.duplicate_keys }}</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Files Failed / Fatal Audits</div>
+      <div class="val {{ 'ok' if (metrics.files_failed == 0 and metrics.fatal_audits == 0) else 'warn' }}">
+        {{ metrics.files_failed }} / {{ metrics.fatal_audits }}
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload Bank Statements -->
+  <div class="panel">
+    <h2>1. Upload Bank Statements (CSV)</h2>
+    <form method="POST" action="/upload" enctype="multipart/form-data">
+      <select name="account_type">
+        <option value="Auto-Detect">Auto-Detect Account (CIBC / MBNA)</option>
+        <option value="CIBC Chequing">CIBC Chequing</option>
+        <option value="CIBC VISA">CIBC VISA</option>
+        <option value="MBNA">MBNA</option>
+      </select>
+      <input type="file" name="statements" accept=".csv" multiple required>
+      <button type="submit" class="primary">Import & Archive</button>
+    </form>
+  </div>
+
+  <!-- Exceptions Review -->
+  <div class="panel">
+    <h2>2. Exceptions Review (Uncategorized Merchants)</h2>
+    {% if metrics.exceptions %}
+      <table>
+        <thead>
+          <tr>
+            <th>Raw Merchant</th>
+            <th>Tx Count</th>
+            <th>Total Debit</th>
+            <th>Approve New Rule (MerchantRules Governance)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ex in metrics.exceptions %}
+          <tr>
+            <td><strong>{{ ex.RawMerchant }}</strong></td>
+            <td>{{ ex.Count }}</td>
+            <td>${{ "%.2f"|format(ex.TotalDebit) }}</td>
+            <td>
+              <form method="POST" action="/approve-rule" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                <input type="text" name="search_pattern" value="{{ ex.RawMerchant }}" placeholder="Regex / Pattern" required>
+                <input type="text" name="normalized_merchant" value="{{ ex.RawMerchant }}" placeholder="Normalized Name" required>
+                <input type="text" name="category" placeholder="Category (e.g., Dining)" required>
+                <button type="submit" class="primary">Approve</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>No uncategorized merchant exceptions remaining.</p>
+    {% endif %}
+  </div>
+
+  <!-- Category Spend Summary -->
+  <div class="panel">
+    <h2>3. Reconciliation by Category</h2>
+    <table>
+      <thead>
+        <tr><th>Category</th><th>Transactions</th><th>Total Debit</th><th>Total Credit</th></tr>
+      </thead>
+      <tbody>
+        {% for row in metrics.category_summary %}
+        <tr>
+          <td>{{ row.Category }}</td>
+          <td>{{ row.Transactions }}</td>
+          <td>${{ "%.2f"|format(row.TotalDebit) }}</td>
+          <td>${{ "%.2f"|format(row.TotalCredit) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Recent Transactions & Audit Trail -->
+  <div class="panel">
+    <h2>4. Recent Transactions (tblTransactions)</h2>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Account</th><th>Raw Merchant</th><th>Normalized</th><th>Category</th><th>Debit</th><th>Credit</th></tr>
+      </thead>
+      <tbody>
+        {% for t in metrics.recent_tx %}
+        <tr>
+          <td>{{ t.Date }}</td>
+          <td>{{ t.Account }}</td>
+          <td>{{ t.RawMerchant }}</td>
+          <td>{{ t.NormalizedMerchant }}</td>
+          <td>{{ t.Category }}</td>
+          <td>${{ "%.2f"|format(t.Debit) }}</td>
+          <td>${{ "%.2f"|format(t.Credit) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>5. System Audit Log (tblAudit)</h2>
+    <table>
+      <thead>
+        <tr><th>Timestamp</th><th>Severity</th><th>Function</th><th>Message</th><th>File</th></tr>
+      </thead>
+      <tbody>
+        {% for a in metrics.audit_logs %}
+        <tr>
+          <td>{{ a.Timestamp }}</td>
+          <td><strong>{{ a.Severity }}</strong></td>
+          <td>{{ a.Function }}</td>
+          <td>{{ a.Message }}</td>
+          <td>{{ a.SourceFile }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

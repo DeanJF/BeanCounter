@@ -1,0 +1,629 @@
+import hashlib
+import re
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+import pandas as pd
+
+
+class BudgetEngine:
+    """Core ETL, Governance, Reconciliation, and LibreOffice (.ods) persistence engine."""
+
+    REQUIRED_SHEETS = [
+        "tblMerchantRules",
+        "tblTransactions",
+        "tblAudit",
+        "tblImportHistory",
+    ]
+
+    TX_COLS = [
+        "TransactionKey", "Date", "RawMerchant", "NormalizedMerchant",
+        "Description", "Debit", "Credit", "Amount", "Account",
+        "Category", "Status", "SourceFile",
+    ]
+
+    DEFAULT_CATEGORIES = [
+        "Groceries",
+        "Entertainment",
+        "Transportation",
+        "Medical",
+        "Clothing",
+        "Pets",
+        "Sports & Physical Activity",
+        "Vehicle Maintenance",
+        "House Maintenance",
+        "Utilities",
+        "Insurance",
+        "Property Taxes",
+        "Mortgage",
+        "Excluded / Transfer",
+    ]
+
+    EXCLUDED_PATTERNS = [
+        r"\bPAYMENT\b",
+        r"TO/FROM ACCOUNT",
+        r"TO/FROM CARD",
+        r"INTERNET TRANSFER",
+        r"INTERNET BILL PAYMENT",
+        r"^\*{4,}\d{4}$",
+        r"^X{4,}\d{4}$",
+    ]
+
+    NORMALIZATION_MAP = [
+        (r"WAL-?MART(\s+STORE)?", "WALMART"),
+        (r"COSTCO\s+WHOLESALE", "COSTCO"),
+        (r"SHOPPERS\s+DRUG\s+M(ART)?", "SHOPPERS DRUG MART"),
+        (r"ONCE\s+UPON\s+CHD", "ONCE UPON A CHILD"),
+        (r"AMAZON\.CA\*?|AMZN\s+MKTP\*?", "AMAZON"),
+        (r"APPLE\.COM/BILL", "APPLE SERVICES"),
+        (r"ADVANTAGE\s+AIRTECH\s+CLIMATE", "ADVANTAGE AIRTECH"),
+    ]
+
+    SEED_RULES = [
+        ("COSTCO|WALMART|WAL-MART|JEROME & ALISHA|FOOD BASICS|LONGO'?S|METRO|SOBEYS|LOBLAW", "Groceries", "Groceries"),
+        ("AMAZON KIDS\\+", "AMAZON KIDS+", "Entertainment"),
+        ("AMAZON|AMZN MKTP|APPLE SERVICES|APPLE\\.COM/BILL|TIM HORTONS|MCDONALDS|WENDY'?S|STARBUCKS|BOOSTER JUICE|A&W|SUBWAY|PIZZA PIZZA|BOSTON PIZZA|DOLLARAMA|CHAPTERS|INDIGO|BEST BUY|GITHUB|MICROSOFT|LCBO|PARTY CITY|DOLLAR TREE|GIANT TIGER|HARCOURT GENERAL STORE|REIDS DAIRY", "Entertainment", "Entertainment"),
+        ("PETRO-CANADA|SHELL", "Fuel Station", "Transportation"),
+        ("SHOPPERS DRUG|HAND & STONE|AJAX COMMUNITY|DR ANGELA FOUNTAIN", "Medical", "Medical"),
+        ("ONCE UPON A CHILD|ONCE UPON CHD|VALUE VILLAGE|WINNERS|HOMESENSE", "Clothing", "Clothing"),
+        ("PETSMART|GREENHAWK", "Pets", "Pets"),
+        ("SPORT CHEK|PRO HOCKEY LIFE|ABC\\*WFCC", "Sports & Physical Activity", "Sports & Physical Activity"),
+        ("CANADIAN TIRE|MR LUBE|DURHAM KIA", "Vehicle Maintenance", "Vehicle Maintenance"),
+        ("ADVANTAGE AIRTECH|HOME DEPOT", "House Maintenance", "House Maintenance"),
+        ("ROGERS|BELL|VIRGIN PLUS|ELEXICON ENERGY|ENBRIDGE|DURHAM WATER", "Utilities", "Utilities"),
+        ("CANADA LIFE|MANULIFE|CUMIS|CANADIAN PREMIER LIFE", "Insurance", "Insurance"),
+        ("AJAX TAXES|TOWN OF AJAX|DYSART TAX", "Property Taxes", "Property Taxes"),
+        ("MORTGAGE PAYMENT|CIBC LOAN LN #3282515986|3282515986", "Mortgage", "Mortgage"),
+    ]
+
+    def __init__(self, data_dir: str):
+        self.data_dir = Path(data_dir)
+        self.imports_dir = self.data_dir / "imports"
+        self.archive_dir = self.data_dir / "archive"
+        self.backups_dir = self.data_dir / "backups"
+        self.workbook_path = self.data_dir / "HomeBudget.ods"
+        self.changelog_path = self.data_dir / "CHANGELOG.md"
+
+        for d in (self.data_dir, self.imports_dir, self.archive_dir, self.backups_dir):
+            d.mkdir(parents=True, exist_ok=True)
+
+        self._init_storage()
+
+    def _build_seed_rules_df(self) -> pd.DataFrame:
+        now = datetime.utcnow().isoformat(timespec="seconds")
+        rows = []
+        for idx, (pattern, norm_name, category) in enumerate(self.SEED_RULES, start=1):
+            rows.append({
+                "RuleID": f"R{idx:03d}",
+                "SearchPattern": pattern,
+                "NormalizedMerchant": norm_name,
+                "Category": category,
+                "Approved": True,
+                "UpdatedAt": now,
+            })
+        return pd.DataFrame(rows)
+
+    def _init_storage(self) -> None:
+        if not self.changelog_path.exists():
+            self.changelog_path.write_text(
+                "# CHANGELOG\n\n## Version 3.0\nInitial documentation package.\n",
+                encoding="utf-8",
+            )
+
+        if not self.workbook_path.exists():
+            audit_cols = ["Timestamp", "Severity", "Function", "Message", "SourceFile"]
+            history_cols = ["ImportID", "Timestamp", "FileName", "AccountType", "RowsImported", "Status"]
+
+            tables = {
+                "tblMerchantRules": self._build_seed_rules_df(),
+                "tblTransactions": pd.DataFrame(columns=self.TX_COLS),
+                "tblAudit": pd.DataFrame(columns=audit_cols),
+                "tblImportHistory": pd.DataFrame(columns=history_cols),
+            }
+            self.save_workbook(tables)
+
+    def load_workbook(self) -> Dict[str, pd.DataFrame]:
+        tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
+        try:
+            loaded = pd.read_excel(self.workbook_path, sheet_name=None, engine="odf")
+            for sheet in self.REQUIRED_SHEETS:
+                if sheet in loaded:
+                    tables[sheet] = loaded[sheet]
+        except Exception:
+            pass
+
+        if tables["tblTransactions"].empty and list(tables["tblTransactions"].columns) != self.TX_COLS:
+            tables["tblTransactions"] = pd.DataFrame(columns=self.TX_COLS)
+
+        for num_col in ("Debit", "Credit", "Amount"):
+            if num_col in tables["tblTransactions"].columns:
+                tables["tblTransactions"][num_col] = pd.to_numeric(
+                    tables["tblTransactions"][num_col], errors="coerce"
+                ).fillna(0.0)
+
+        return tables
+
+    def save_workbook(self, tables: Dict[str, pd.DataFrame]) -> None:
+        temp_path = self.data_dir / "HomeBudget.tmp.ods"
+        with pd.ExcelWriter(temp_path, engine="odf") as writer:
+            for sheet in self.REQUIRED_SHEETS:
+                df = tables.get(sheet, pd.DataFrame())
+                df.to_excel(writer, sheet_name=sheet, index=False)
+        temp_path.replace(self.workbook_path)
+
+    def create_dated_backup(self) -> str:
+        stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        backup_file = self.backups_dir / f"HomeBudget_Backup_{stamp}.ods"
+        if self.workbook_path.exists():
+            shutil.copy2(self.workbook_path, backup_file)
+        return backup_file.name
+
+    def log_audit(
+        self,
+        tables: Dict[str, pd.DataFrame],
+        severity: str,
+        function_name: str,
+        message: str,
+        source_file: str = "",
+    ) -> None:
+        if severity not in {"INFO", "WARNING", "ERROR", "FATAL"}:
+            severity = "INFO"
+        new_row = pd.DataFrame([{
+            "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
+            "Severity": severity,
+            "Function": function_name,
+            "Message": message,
+            "SourceFile": source_file,
+        }])
+        if tables["tblAudit"].empty:
+            tables["tblAudit"] = new_row
+        else:
+            tables["tblAudit"] = pd.concat([tables["tblAudit"], new_row], ignore_index=True)
+
+    # -------------------------------------------------------------------------
+    # Technical Specification Functions (fn*)
+    # -------------------------------------------------------------------------
+
+    def fnExtractErrorMessage(self, exc: Exception) -> str:
+        return f"{type(exc).__name__}: {str(exc)}"
+
+    def fnNormalizeHeader(self, header: str) -> str:
+        clean = re.sub(r"[^a-zA-Z0-9]+", "_", str(header).strip().lower()).strip("_")
+        mapping = {
+            "date": "date",
+            "transaction_date": "date",
+            "trans_date": "date",
+            "posted_date": "date",
+            "posting_date": "date",
+            "description": "description",
+            "merchant": "description",
+            "merchant_name": "description",
+            "payee": "description",
+            "details": "description",
+            "debit": "debit",
+            "withdrawal": "debit",
+            "withdrawals": "debit",
+            "credit": "credit",
+            "deposit": "credit",
+            "deposits": "credit",
+            "amount": "amount",
+        }
+        return mapping.get(clean, clean or "col")
+
+    def fnMakeHeadersUnique(self, headers: List[str]) -> List[str]:
+        seen: Dict[str, int] = {}
+        unique: List[str] = []
+        for h in headers:
+            if h not in seen:
+                seen[h] = 0
+                unique.append(h)
+            else:
+                seen[h] += 1
+                unique.append(f"{h}_{seen[h]}")
+        return unique
+
+    def fnFindHeaderRow(self, raw_lines: List[str]) -> int:
+        keywords = {
+            "date", "transactiondate", "posteddate", "description",
+            "payee", "debit", "credit", "amount", "withdrawal", "deposit",
+        }
+        for idx, line in enumerate(raw_lines[:15]):
+            tokens = {re.sub(r"[^a-z]", "", cell.lower()) for cell in line.split(",")}
+            if len(tokens.intersection(keywords)) >= 2:
+                return idx
+        return -1
+
+    def fnStandardizeColumns(self, df: pd.DataFrame, account_label: str) -> pd.DataFrame:
+        df = df.copy()
+        if "date" not in df.columns:
+            raise ValueError(f"Missing required 'date' column. Found columns: {list(df.columns)}")
+        if "description" not in df.columns:
+            df["description"] = "UNKNOWN"
+
+        df["Date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+        df = df.dropna(subset=["Date"]).copy()
+        df["RawMerchant"] = df["description"].fillna("UNKNOWN").astype(str).str.strip()
+        df["Description"] = df["RawMerchant"]
+        df["Account"] = account_label
+        return df
+
+    def fnEnsureAmountColumns(self, df: pd.DataFrame) -> pd.DataFrame:
+        df = df.copy()
+        for col in ("debit", "credit", "amount"):
+            if col in df.columns:
+                df[col] = (
+                    df[col]
+                    .astype(str)
+                    .str.replace(r"[$,\s]", "", regex=True)
+                    .replace({"": "0", "nan": "0", "None": "0", "<NA>": "0"})
+                )
+                df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+            else:
+                df[col] = 0.0
+
+        if (df["debit"] == 0).all() and (df["credit"] == 0).all() and (df["amount"] != 0).any():
+            df["Debit"] = df["amount"].apply(lambda x: abs(x) if x < 0 else 0.0)
+            df["Credit"] = df["amount"].apply(lambda x: x if x > 0 else 0.0)
+            df["Amount"] = df["amount"]
+        else:
+            df["Debit"] = df["debit"].abs()
+            df["Credit"] = df["credit"].abs()
+            df["Amount"] = df["Credit"] - df["Debit"]
+
+        return df
+
+    def _apply_merchant_normalization(self, raw_merchant: str) -> str:
+        cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
+        for pat, replacement in self.NORMALIZATION_MAP:
+            if re.search(pat, cleaned, flags=re.IGNORECASE):
+                return replacement
+        cleaned_base = re.sub(r"\s+#?\d{3,}.*$", "", cleaned).strip()
+        return cleaned_base or cleaned
+
+    def _is_excluded_transfer(self, text: str) -> bool:
+        for pat in self.EXCLUDED_PATTERNS:
+            if re.search(pat, text, flags=re.IGNORECASE):
+                return True
+        return False
+
+    def fnNormalizeMerchant(self, raw_merchant: str, rules_df: pd.DataFrame) -> Tuple[str, str, bool]:
+        cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
+        normalized_base = self._apply_merchant_normalization(cleaned)
+
+        if self._is_excluded_transfer(cleaned):
+            return normalized_base, "Excluded / Transfer", True
+
+        if not rules_df.empty:
+            for _, rule in rules_df.iterrows():
+                pattern = str(rule.get("SearchPattern", "")).strip()
+                if not pattern:
+                    continue
+                try:
+                    if re.search(pattern, cleaned, flags=re.IGNORECASE) or re.search(pattern, normalized_base, flags=re.IGNORECASE):
+                        rule_norm = str(rule.get("NormalizedMerchant", "")).strip()
+                        display_norm = normalized_base if normalized_base != cleaned else (rule_norm or normalized_base)
+                        return (
+                            display_norm,
+                            str(rule["Category"]),
+                            bool(rule.get("Approved", True)),
+                        )
+                except re.error:
+                    if pattern.upper() in cleaned or pattern.upper() in normalized_base:
+                        return (
+                            str(rule["NormalizedMerchant"]),
+                            str(rule["Category"]),
+                            bool(rule.get("Approved", True)),
+                        )
+
+        return normalized_base, "Uncategorized", False
+
+    def fnAssignCategory(self, df: pd.DataFrame, rules_df: pd.DataFrame) -> pd.DataFrame:
+        df = df.copy()
+        norm_merchants = []
+        categories = []
+        statuses = []
+
+        for raw in df["RawMerchant"]:
+            norm_m, cat, matched = self.fnNormalizeMerchant(raw, rules_df)
+            norm_merchants.append(norm_m)
+            categories.append(cat)
+            if cat == "Excluded / Transfer":
+                statuses.append("Excluded")
+            elif matched:
+                statuses.append("Categorized")
+            else:
+                statuses.append("Exception")
+
+        df["NormalizedMerchant"] = norm_merchants
+        df["Category"] = categories
+        df["Status"] = statuses
+        return df
+
+    def _read_headerless_csv(self, file_path: Path) -> pd.DataFrame:
+        df_raw = pd.read_csv(file_path, header=None, encoding="utf-8-sig", index_col=False)
+        col_count = df_raw.shape[1]
+        base_names = ["date", "description", "debit", "credit", "card_number"]
+        assigned = [
+            base_names[i] if i < len(base_names) else f"extra_{i}"
+            for i in range(col_count)
+        ]
+        df_raw.columns = assigned
+        return df_raw
+
+    def fnImportBankFolder(self, account_type: str = "Auto-Detect") -> Dict[str, int]:
+        tables = self.load_workbook()
+        self.create_dated_backup()
+
+        csv_files = sorted(self.imports_dir.glob("*.csv"))
+        imported_files = 0
+        failed_files = 0
+        new_tx_count = 0
+
+        existing_keys = set(
+            tables["tblTransactions"].get("TransactionKey", pd.Series(dtype=str)).dropna().astype(str)
+        )
+
+        for file_path in csv_files:
+            try:
+                raw_lines = file_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                raw_lines = [ln for ln in raw_lines if ln.strip()]
+                if not raw_lines:
+                    raise ValueError("Empty CSV file.")
+
+                header_idx = self.fnFindHeaderRow(raw_lines)
+                if header_idx == -1:
+                    df_raw = self._read_headerless_csv(file_path)
+                else:
+                    df_raw = pd.read_csv(
+                        file_path,
+                        skiprows=header_idx,
+                        encoding="utf-8-sig",
+                        index_col=False,
+                    )
+                    norm_headers = [self.fnNormalizeHeader(c) for c in df_raw.columns]
+                    df_raw.columns = self.fnMakeHeadersUnique(norm_headers)
+
+                acct = account_type
+                if acct == "Auto-Detect":
+                    fname = file_path.name.lower()
+                    if "visa" in fname:
+                        acct = "CIBC VISA"
+                    elif "mbna" in fname:
+                        acct = "MBNA"
+                    elif "cibc" in fname or "cheq" in fname:
+                        acct = "CIBC Chequing"
+                    else:
+                        acct = "Bank Account"
+
+                df_std = self.fnStandardizeColumns(df_raw, acct)
+                if df_std.empty:
+                    raise ValueError("No valid dated transaction rows found in file.")
+
+                df_amt = self.fnEnsureAmountColumns(df_std)
+                df_cat = self.fnAssignCategory(df_amt, tables["tblMerchantRules"])
+                df_cat["SourceFile"] = file_path.name
+
+                df_cat["TransactionKey"] = [
+                    hashlib.sha256(
+                        f"{d}|{m}|{float(a):.2f}|{ac}".encode("utf-8")
+                    ).hexdigest()[:16]
+                    for d, m, a, ac in zip(
+                        df_cat["Date"], df_cat["RawMerchant"], df_cat["Amount"], df_cat["Account"]
+                    )
+                ]
+
+                df_cat = df_cat.drop_duplicates(subset=["TransactionKey"])
+                df_new = df_cat[~df_cat["TransactionKey"].isin(existing_keys)].copy()
+                df_new = df_new[self.TX_COLS]
+
+                if not df_new.empty:
+                    if tables["tblTransactions"].empty:
+                        tables["tblTransactions"] = df_new.reset_index(drop=True)
+                    else:
+                        tables["tblTransactions"] = pd.concat(
+                            [tables["tblTransactions"], df_new], ignore_index=True
+                        )
+                    existing_keys.update(df_new["TransactionKey"].tolist())
+                    new_tx_count += len(df_new)
+
+                hist_row = pd.DataFrame([{
+                    "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{imported_files+1}",
+                    "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
+                    "FileName": file_path.name,
+                    "AccountType": acct,
+                    "RowsImported": len(df_new),
+                    "Status": "SUCCESS",
+                }])
+                if tables["tblImportHistory"].empty:
+                    tables["tblImportHistory"] = hist_row
+                else:
+                    tables["tblImportHistory"] = pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
+
+                self.log_audit(
+                    tables,
+                    "INFO",
+                    "fnImportBankFolder",
+                    f"Imported {len(df_new)} new transactions from {file_path.name}.",
+                    file_path.name,
+                )
+
+                archive_target = self.archive_dir / f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{file_path.name}"
+                shutil.move(str(file_path), str(archive_target))
+                imported_files += 1
+
+            except Exception as exc:
+                failed_files += 1
+                err_msg = self.fnExtractErrorMessage(exc)
+                self.log_audit(tables, "ERROR", "fnImportBankFolder", err_msg, file_path.name)
+                hist_row = pd.DataFrame([{
+                    "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-ERR",
+                    "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
+                    "FileName": file_path.name,
+                    "AccountType": account_type,
+                    "RowsImported": 0,
+                    "Status": "FAILED",
+                }])
+                if tables["tblImportHistory"].empty:
+                    tables["tblImportHistory"] = hist_row
+                else:
+                    tables["tblImportHistory"] = pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
+
+        self.save_workbook(tables)
+        return {
+            "files_processed": imported_files,
+            "files_failed": failed_files,
+            "new_transactions": new_tx_count,
+        }
+
+    def refresh_all(self) -> None:
+        tables = self.load_workbook()
+        # Ensure canonical seed rules from Budget_AI_Context exist without overwriting user-approved rules
+        existing_rules = tables["tblMerchantRules"]
+        seed_df = self._build_seed_rules_df()
+        if existing_rules.empty:
+            tables["tblMerchantRules"] = seed_df
+        else:
+            existing_patterns = set(existing_rules["SearchPattern"].astype(str).str.strip())
+            missing_seeds = seed_df[~seed_df["SearchPattern"].isin(existing_patterns)].copy()
+            if not missing_seeds.empty:
+                start_idx = len(existing_rules) + 1
+                missing_seeds["RuleID"] = [f"R{i:03d}" for i in range(start_idx, start_idx + len(missing_seeds))]
+                tables["tblMerchantRules"] = pd.concat([existing_rules, missing_seeds], ignore_index=True)
+
+        tx = tables["tblTransactions"]
+        if not tx.empty:
+            tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
+            tables["tblTransactions"] = tx
+        self.log_audit(tables, "INFO", "refresh_all", "Synced canonical MerchantRules and re-evaluated all transactions.")
+        self.save_workbook(tables)
+
+    def approve_exception_rule(self, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str]:
+        tables = self.load_workbook()
+        rules = tables["tblMerchantRules"]
+
+        if not rules.empty:
+            existing = rules[
+                (rules["NormalizedMerchant"].astype(str).str.lower() == normalized_merchant.strip().lower()) &
+                (rules["Approved"] == True)  # noqa: E712
+            ]
+            if not existing.empty and existing.iloc[0]["Category"] != category:
+                msg = f"Governance block: '{normalized_merchant}' is already approved under '{existing.iloc[0]['Category']}'."
+                self.log_audit(tables, "WARNING", "approve_exception_rule", msg)
+                self.save_workbook(tables)
+                return False, msg
+
+        next_id = f"R{len(rules) + 1:03d}"
+        new_rule = pd.DataFrame([{
+            "RuleID": next_id,
+            "SearchPattern": search_pattern.strip(),
+            "NormalizedMerchant": normalized_merchant.strip(),
+            "Category": category.strip(),
+            "Approved": True,
+            "UpdatedAt": datetime.utcnow().isoformat(timespec="seconds"),
+        }])
+        if rules.empty:
+            tables["tblMerchantRules"] = new_rule
+        else:
+            tables["tblMerchantRules"] = pd.concat([rules, new_rule], ignore_index=True)
+
+        if not tables["tblTransactions"].empty:
+            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
+
+        self.log_audit(
+            tables,
+            "INFO",
+            "approve_exception_rule",
+            f"Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category})",
+        )
+        self.save_workbook(tables)
+
+        with self.changelog_path.open("a", encoding="utf-8") as f:
+            f.write(
+                f"\n- [{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC] "
+                f"Added Rule `{next_id}`: Pattern=`{search_pattern}`, "
+                f"NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n"
+            )
+
+        return True, f"Rule {next_id} saved and transactions refreshed."
+
+    def get_available_categories(self, rules_df: pd.DataFrame) -> List[str]:
+        seen = set(self.DEFAULT_CATEGORIES)
+        ordered = list(self.DEFAULT_CATEGORIES)
+        if not rules_df.empty and "Category" in rules_df.columns:
+            for cat in rules_df["Category"].dropna().astype(str):
+                cat_clean = cat.strip()
+                if cat_clean and cat_clean not in seen and cat_clean != "Uncategorized":
+                    seen.add(cat_clean)
+                    ordered.append(cat_clean)
+        return ordered
+
+    def get_dashboard_metrics(self) -> Dict:
+        tables = self.load_workbook()
+        tx = tables["tblTransactions"]
+        hist = tables["tblImportHistory"]
+        audit = tables["tblAudit"]
+        rules = tables["tblMerchantRules"]
+
+        total_tx = len(tx)
+        categorized_tx = int((tx["Category"] != "Uncategorized").sum()) if total_tx > 0 else 0
+        coverage = round((categorized_tx / total_tx) * 100, 2) if total_tx > 0 else 100.0
+        duplicate_keys = int(tx["TransactionKey"].duplicated().sum()) if total_tx > 0 else 0
+        files_failed = int((hist["Status"] == "FAILED").sum()) if not hist.empty else 0
+        fatal_audits = int((audit["Severity"] == "FATAL").sum()) if not audit.empty else 0
+
+        exceptions = []
+        total_exceptions = 0
+        if total_tx > 0:
+            uncat = tx[tx["Category"] == "Uncategorized"]
+            if not uncat.empty:
+                grouped = (
+                    uncat.groupby("RawMerchant", as_index=False)
+                    .agg(Count=("TransactionKey", "count"), TotalDebit=("Debit", "sum"))
+                    .sort_values(by="Count", ascending=False)
+                )
+                total_exceptions = len(grouped)
+                exceptions = grouped.head(50).to_dict(orient="records")
+
+        category_summary = []
+        if total_tx > 0:
+            cat_grp = (
+                tx.groupby("Category", as_index=False)
+                .agg(Transactions=("TransactionKey", "count"), TotalDebit=("Debit", "sum"), TotalCredit=("Credit", "sum"))
+                .sort_values(by="TotalDebit", ascending=False)
+            )
+            category_summary = cat_grp.to_dict(orient="records")
+
+        return {
+            "total_tx": total_tx,
+            "coverage": coverage,
+            "coverage_ok": coverage >= 95.0,
+            "duplicate_keys": duplicate_keys,
+            "files_failed": files_failed,
+            "fatal_audits": fatal_audits,
+            "exceptions": exceptions,
+            "total_exceptions": total_exceptions,
+            "categories": self.get_available_categories(rules),
+            "category_summary": category_summary,
+            "rules": rules.to_dict(orient="records") if not rules.empty else [],
+            "recent_tx": tx.tail(25).iloc[::-1].to_dict(orient="records") if total_tx > 0 else [],
+            "audit_logs": audit.tail(20).iloc[::-1].to_dict(orient="records") if not audit.empty else [],
+            "import_history": hist.tail(15).iloc[::-1].to_dict(orient="records") if not hist.empty else [],
+        }
+
+    def export_recalculated_ods(self) -> Path:
+        export_dir = self.data_dir / "exports"
+        export_dir.mkdir(exist_ok=True)
+        subprocess.run(
+            [
+                "libreoffice", "--headless", "--convert-to", "ods",
+                "--outdir", str(export_dir), str(self.workbook_path),
+            ],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        exported = export_dir / self.workbook_path.name
+        return exported if exported.exists() else self.workbook_path

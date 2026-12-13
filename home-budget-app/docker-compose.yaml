@@ -1,0 +1,12 @@
+services:
+  home-budget:
+    build: .
+    container_name: home-budget-tool
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./budget_data:/app/data
+    environment:
+      - FLASK_SECRET_KEY=change-this-session-secret-in-production
+      - DATA_DIR=/app/data
+    restart: unless-stopped

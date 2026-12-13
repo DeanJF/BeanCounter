@@ -1,0 +1,9 @@
+home-budget-app/
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── app.py
+├── budget_engine.py
+└── templates/
+    ├── auth.html
+    └── dashboard.html

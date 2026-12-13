@@ -1,0 +1,6 @@
+budget_data/archive/
+budget_data/imports/
+budget_data/backups/
+budget_data/.auth
+budget_data/.smb*
+gemini-code-*

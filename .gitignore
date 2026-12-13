@@ -4,3 +4,12 @@
 
 /Statements/*
 !/Statements/.gitkeep
+
+# Banking exports
+*.qfx
+*.ofx
+*.qbo
+*.csv
+*.xls
+*.xlsx
+*.ods

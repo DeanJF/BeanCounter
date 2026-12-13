@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Home Budget Authorization</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+    .card { background: #1e293b; padding: 2rem; border-radius: 10px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+    h1 { font-size: 1.35rem; margin-top: 0; }
+    p { color: #94a3b8; font-size: 0.9rem; }
+    label { display: block; margin-top: 1rem; font-size: 0.85rem; color: #cbd5e1; }
+    input { width: 100%; padding: 0.65rem; margin-top: 0.35rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
+    button { width: 100%; margin-top: 1.5rem; padding: 0.75rem; border: none; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .flash { padding: 0.75rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.85rem; }
+    .flash.error { background: #7f1d1d; color: #fecaca; }
+    .flash.success { background: #14532d; color: #bbf7d0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>{% if first_connect %}First-Connect Setup{% else %}Home Budget Sign In{% endif %}</h1>
+    <p>
+      {% if first_connect %}
+        Initialize <strong>.auth</strong> by setting an encrypted password for <strong>BankAdmin</strong>.
+      {% else %}
+        Enter your <strong>BankAdmin</strong> credentials to access the LibreOffice (.ods) budget system.
+      {% endif %}
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="flash {{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" value="BankAdmin" readonly required>
+
+      <label for="password">{% if first_connect %}Create Password (min 8 chars){% else %}Password{% endif %}</label>
+      <input id="password" name="password" type="password" required autofocus>
+
+      {% if first_connect %}
+        <label for="confirm_password">Confirm Password</label>
+        <input id="confirm_password" name="confirm_password" type="password" required>
+      {% endif %}
+
+      <button type="submit">
+        {% if first_connect %}Encrypt & Save .auth{% else %}Unlock Budget Tool{% endif %}
+      </button>
+    </form>
+  </div>
+</body>
+</html>
