@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -90,6 +91,17 @@ class BudgetEngine:
 
         self._init_storage()
 
+    @contextmanager
+    def _exclusive_lock(self):
+        """Serialize full read-modify-write workbook transactions across all workers/tabs."""
+        lock_file = self.data_dir / ".workbook.lock"
+        with lock_file.open("w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+
     def get_version(self) -> str:
         if not self.version_path.exists():
             return "0.00"
@@ -152,41 +164,37 @@ class BudgetEngine:
         return self._sort_rules_df(pd.DataFrame(rows))
 
     def _init_storage(self) -> None:
-        lock_file = self.data_dir / ".init.lock"
-        with lock_file.open("w") as lf:
-            fcntl.flock(lf, fcntl.LOCK_EX)
-            try:
-                if not self.version_path.exists():
-                    self.version_path.write_text("0.00\n", encoding="utf-8")
+        with self._exclusive_lock():
+            if not self.version_path.exists():
+                self.version_path.write_text("0.00\n", encoding="utf-8")
 
-                if not self.changelog_path.exists():
-                    self.changelog_path.write_text(
-                        "# CHANGELOG\n\n## Version 0.00\nInitial Home Budget System release.\n",
-                        encoding="utf-8",
-                    )
+            if not self.changelog_path.exists():
+                self.changelog_path.write_text(
+                    "# CHANGELOG\n\n## Version 0.00\nInitial Home Budget System release.\n",
+                    encoding="utf-8",
+                )
 
-                if not self.workbook_path.exists():
-                    audit_cols = ["Timestamp", "Severity", "Function", "Message", "SourceFile"]
-                    history_cols = ["ImportID", "Timestamp", "FileName", "AccountType", "RowsImported", "Status"]
-                    tables = {
-                        "tblMerchantRules": self._build_seed_rules_df(),
-                        "tblTransactions": pd.DataFrame(columns=self.TX_COLS),
-                        "tblAudit": pd.DataFrame(columns=audit_cols),
-                        "tblImportHistory": pd.DataFrame(columns=history_cols),
-                    }
-                    self.save_workbook(tables)
-            finally:
-                fcntl.flock(lf, fcntl.LOCK_UN)
+            if not self.workbook_path.exists():
+                audit_cols = ["Timestamp", "Severity", "Function", "Message", "SourceFile"]
+                history_cols = ["ImportID", "Timestamp", "FileName", "AccountType", "RowsImported", "Status"]
+                tables = {
+                    "tblMerchantRules": self._build_seed_rules_df(),
+                    "tblTransactions": pd.DataFrame(columns=self.TX_COLS),
+                    "tblAudit": pd.DataFrame(columns=audit_cols),
+                    "tblImportHistory": pd.DataFrame(columns=history_cols),
+                }
+                self._write_workbook_unlocked(tables)
 
-    def load_workbook(self) -> Dict[str, pd.DataFrame]:
+    def _read_workbook_unlocked(self) -> Dict[str, pd.DataFrame]:
         tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
-        try:
-            loaded = pd.read_excel(self.workbook_path, sheet_name=None, engine="odf")
-            for sheet in self.REQUIRED_SHEETS:
-                if sheet in loaded:
-                    tables[sheet] = loaded[sheet]
-        except Exception:
-            pass
+        if not self.workbook_path.exists():
+            tables["tblTransactions"] = pd.DataFrame(columns=self.TX_COLS)
+            return tables
+
+        loaded = pd.read_excel(self.workbook_path, sheet_name=None, engine="odf")
+        for sheet in self.REQUIRED_SHEETS:
+            if sheet in loaded:
+                tables[sheet] = loaded[sheet]
 
         if tables["tblTransactions"].empty and list(tables["tblTransactions"].columns) != self.TX_COLS:
             tables["tblTransactions"] = pd.DataFrame(columns=self.TX_COLS)
@@ -203,24 +211,28 @@ class BudgetEngine:
 
         return tables
 
-    def save_workbook(self, tables: Dict[str, pd.DataFrame]) -> None:
-        lock_file = self.data_dir / ".workbook.lock"
-        with lock_file.open("w") as lf:
-            fcntl.flock(lf, fcntl.LOCK_EX)
-            temp_path = self.data_dir / f"HomeBudget.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.ods"
-            try:
-                if "tblMerchantRules" in tables and not tables["tblMerchantRules"].empty:
-                    tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
+    def _write_workbook_unlocked(self, tables: Dict[str, pd.DataFrame]) -> None:
+        temp_path = self.data_dir / f"HomeBudget.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp.ods"
+        try:
+            if "tblMerchantRules" in tables and not tables["tblMerchantRules"].empty:
+                tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
 
-                with pd.ExcelWriter(temp_path, engine="odf") as writer:
-                    for sheet in self.REQUIRED_SHEETS:
-                        df = tables.get(sheet, pd.DataFrame())
-                        df.to_excel(writer, sheet_name=sheet, index=False)
-                temp_path.replace(self.workbook_path)
-            finally:
-                if temp_path.exists():
-                    temp_path.unlink(missing_ok=True)
-                fcntl.flock(lf, fcntl.LOCK_UN)
+            with pd.ExcelWriter(temp_path, engine="odf") as writer:
+                for sheet in self.REQUIRED_SHEETS:
+                    df = tables.get(sheet, pd.DataFrame())
+                    df.to_excel(writer, sheet_name=sheet, index=False)
+            temp_path.replace(self.workbook_path)
+        finally:
+            if temp_path.exists():
+                temp_path.unlink(missing_ok=True)
+
+    def load_workbook(self) -> Dict[str, pd.DataFrame]:
+        with self._exclusive_lock():
+            return self._read_workbook_unlocked()
+
+    def save_workbook(self, tables: Dict[str, pd.DataFrame]) -> None:
+        with self._exclusive_lock():
+            self._write_workbook_unlocked(tables)
 
     def create_dated_backup(self) -> str:
         stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
@@ -435,320 +447,332 @@ class BudgetEngine:
         return df_raw
 
     def fnImportBankFolder(self, account_type: str = "Auto-Detect") -> Dict:
-        tables = self.load_workbook()
-        self.create_dated_backup()
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            self.create_dated_backup()
 
-        csv_files = sorted(self.imports_dir.glob("*.csv"))
-        imported_files = 0
-        failed_files = 0
-        new_tx_count = 0
+            csv_files = sorted(self.imports_dir.glob("*.csv"))
+            imported_files = 0
+            failed_files = 0
+            new_tx_count = 0
 
-        existing_keys = set(
-            tables["tblTransactions"].get("TransactionKey", pd.Series(dtype=str)).dropna().astype(str)
-        )
+            existing_keys = set(
+                tables["tblTransactions"].get("TransactionKey", pd.Series(dtype=str)).dropna().astype(str)
+            )
 
-        for file_path in csv_files:
-            try:
-                raw_lines = [
-                    ln for ln in file_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-                    if ln.strip()
-                ]
-                if not raw_lines:
-                    raise ValueError("Empty CSV file.")
+            for file_path in csv_files:
+                try:
+                    raw_lines = [
+                        ln for ln in file_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                        if ln.strip()
+                    ]
+                    if not raw_lines:
+                        raise ValueError("Empty CSV file.")
 
-                header_idx = self.fnFindHeaderRow(raw_lines)
-                if header_idx == -1:
-                    df_raw = self._read_headerless_csv(file_path)
-                else:
-                    df_raw = pd.read_csv(file_path, skiprows=header_idx, encoding="utf-8-sig", index_col=False)
-                    df_raw.columns = self.fnMakeHeadersUnique([self.fnNormalizeHeader(c) for c in df_raw.columns])
-
-                acct = account_type
-                if acct == "Auto-Detect":
-                    fname = file_path.name.lower()
-                    if "visa" in fname:
-                        acct = "CIBC VISA"
-                    elif "mbna" in fname:
-                        acct = "MBNA"
-                    elif "cibc" in fname or "cheq" in fname:
-                        acct = "CIBC Chequing"
+                    header_idx = self.fnFindHeaderRow(raw_lines)
+                    if header_idx == -1:
+                        df_raw = self._read_headerless_csv(file_path)
                     else:
-                        acct = "Bank Account"
+                        df_raw = pd.read_csv(file_path, skiprows=header_idx, encoding="utf-8-sig", index_col=False)
+                        df_raw.columns = self.fnMakeHeadersUnique([self.fnNormalizeHeader(c) for c in df_raw.columns])
 
-                df_std = self.fnStandardizeColumns(df_raw, acct)
-                if df_std.empty:
-                    raise ValueError("No valid dated transaction rows found in file.")
+                    acct = account_type
+                    if acct == "Auto-Detect":
+                        fname = file_path.name.lower()
+                        if "visa" in fname:
+                            acct = "CIBC VISA"
+                        elif "mbna" in fname:
+                            acct = "MBNA"
+                        elif "cibc" in fname or "cheq" in fname:
+                            acct = "CIBC Chequing"
+                        else:
+                            acct = "Bank Account"
 
-                df_amt = self.fnEnsureAmountColumns(df_std)
-                df_cat = self.fnAssignCategory(df_amt, tables["tblMerchantRules"])
-                df_cat["SourceFile"] = file_path.name
-                df_cat["TransactionKey"] = [
-                    hashlib.sha256(f"{d}|{m}|{float(a):.2f}|{ac}".encode("utf-8")).hexdigest()[:16]
-                    for d, m, a, ac in zip(df_cat["Date"], df_cat["RawMerchant"], df_cat["Amount"], df_cat["Account"])
-                ]
+                    df_std = self.fnStandardizeColumns(df_raw, acct)
+                    if df_std.empty:
+                        raise ValueError("No valid dated transaction rows found in file.")
 
-                df_cat = df_cat.drop_duplicates(subset=["TransactionKey"])
-                df_new = df_cat[~df_cat["TransactionKey"].isin(existing_keys)][self.TX_COLS].copy()
+                    df_amt = self.fnEnsureAmountColumns(df_std)
+                    df_cat = self.fnAssignCategory(df_amt, tables["tblMerchantRules"])
+                    df_cat["SourceFile"] = file_path.name
+                    df_cat["TransactionKey"] = [
+                        hashlib.sha256(f"{d}|{m}|{float(a):.2f}|{ac}".encode("utf-8")).hexdigest()[:16]
+                        for d, m, a, ac in zip(df_cat["Date"], df_cat["RawMerchant"], df_cat["Amount"], df_cat["Account"])
+                    ]
 
-                if not df_new.empty:
-                    if tables["tblTransactions"].empty:
-                        tables["tblTransactions"] = df_new.reset_index(drop=True)
-                    else:
-                        tables["tblTransactions"] = pd.concat([tables["tblTransactions"], df_new], ignore_index=True)
-                    existing_keys.update(df_new["TransactionKey"].tolist())
-                    new_tx_count += len(df_new)
+                    df_cat = df_cat.drop_duplicates(subset=["TransactionKey"])
+                    df_new = df_cat[~df_cat["TransactionKey"].isin(existing_keys)][self.TX_COLS].copy()
 
-                hist_row = pd.DataFrame([{
-                    "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{imported_files+1}",
-                    "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
-                    "FileName": file_path.name,
-                    "AccountType": acct,
-                    "RowsImported": len(df_new),
-                    "Status": "SUCCESS",
-                }])
-                tables["tblImportHistory"] = (
-                    hist_row if tables["tblImportHistory"].empty
-                    else pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
-                )
+                    if not df_new.empty:
+                        if tables["tblTransactions"].empty:
+                            tables["tblTransactions"] = df_new.reset_index(drop=True)
+                        else:
+                            tables["tblTransactions"] = pd.concat([tables["tblTransactions"], df_new], ignore_index=True)
+                        existing_keys.update(df_new["TransactionKey"].tolist())
+                        new_tx_count += len(df_new)
 
-                self.log_audit(tables, "INFO", "fnImportBankFolder", f"Imported {len(df_new)} new transactions from {file_path.name}.", file_path.name)
-                archive_target = self.archive_dir / f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{file_path.name}"
-                shutil.move(str(file_path), str(archive_target))
-                imported_files += 1
+                    hist_row = pd.DataFrame([{
+                        "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{imported_files+1}",
+                        "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
+                        "FileName": file_path.name,
+                        "AccountType": acct,
+                        "RowsImported": len(df_new),
+                        "Status": "SUCCESS",
+                    }])
+                    tables["tblImportHistory"] = (
+                        hist_row if tables["tblImportHistory"].empty
+                        else pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
+                    )
 
-            except Exception as exc:
-                failed_files += 1
-                err_msg = self.fnExtractErrorMessage(exc)
-                self.log_audit(tables, "ERROR", "fnImportBankFolder", err_msg, file_path.name)
-                hist_row = pd.DataFrame([{
-                    "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-ERR",
-                    "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
-                    "FileName": file_path.name,
-                    "AccountType": account_type,
-                    "RowsImported": 0,
-                    "Status": "FAILED",
-                }])
-                tables["tblImportHistory"] = (
-                    hist_row if tables["tblImportHistory"].empty
-                    else pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
-                )
+                    self.log_audit(tables, "INFO", "fnImportBankFolder", f"Imported {len(df_new)} new transactions from {file_path.name}.", file_path.name)
+                    archive_target = self.archive_dir / f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{file_path.name}"
+                    shutil.move(str(file_path), str(archive_target))
+                    imported_files += 1
 
-        new_version = self.increment_version() if imported_files > 0 else self.get_version()
-        if imported_files > 0:
-            self.log_audit(tables, "INFO", "fnImportBankFolder", f"Version incremented to v{new_version} after importing {imported_files} file(s).")
-            with self.changelog_path.open("a", encoding="utf-8") as f:
-                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Imported {imported_files} statement file(s) ({new_tx_count} new transactions).\n")
+                except Exception as exc:
+                    failed_files += 1
+                    err_msg = self.fnExtractErrorMessage(exc)
+                    self.log_audit(tables, "ERROR", "fnImportBankFolder", err_msg, file_path.name)
+                    hist_row = pd.DataFrame([{
+                        "ImportID": f"IMP-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-ERR",
+                        "Timestamp": datetime.utcnow().isoformat(timespec="seconds"),
+                        "FileName": file_path.name,
+                        "AccountType": account_type,
+                        "RowsImported": 0,
+                        "Status": "FAILED",
+                    }])
+                    tables["tblImportHistory"] = (
+                        hist_row if tables["tblImportHistory"].empty
+                        else pd.concat([tables["tblImportHistory"], hist_row], ignore_index=True)
+                    )
 
-        self.save_workbook(tables)
-        return {
-            "files_processed": imported_files,
-            "files_failed": failed_files,
-            "new_transactions": new_tx_count,
-            "version": new_version,
-        }
+            new_version = self.increment_version() if imported_files > 0 else self.get_version()
+            if imported_files > 0:
+                self.log_audit(tables, "INFO", "fnImportBankFolder", f"Version incremented to v{new_version} after importing {imported_files} file(s).")
+                with self.changelog_path.open("a", encoding="utf-8") as f:
+                    f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Imported {imported_files} statement file(s) ({new_tx_count} new transactions).\n")
+
+            self._write_workbook_unlocked(tables)
+            return {
+                "files_processed": imported_files,
+                "files_failed": failed_files,
+                "new_transactions": new_tx_count,
+                "version": new_version,
+            }
 
     def refresh_all(self) -> str:
-        tables = self.load_workbook()
-        existing_rules = tables["tblMerchantRules"]
-        seed_df = self._build_seed_rules_df()
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            existing_rules = tables["tblMerchantRules"]
+            seed_df = self._build_seed_rules_df()
 
-        if existing_rules.empty:
-            tables["tblMerchantRules"] = seed_df
-        else:
-            existing_patterns = set(existing_rules["SearchPattern"].astype(str).str.strip())
-            missing_seeds = seed_df[~seed_df["SearchPattern"].isin(existing_patterns)].copy()
-            if not missing_seeds.empty:
-                next_num = int(self._next_rule_id(existing_rules)[1:])
-                missing_seeds["RuleID"] = [f"R{i:03d}" for i in range(next_num, next_num + len(missing_seeds))]
-                tables["tblMerchantRules"] = pd.concat([existing_rules, missing_seeds], ignore_index=True)
+            if existing_rules.empty:
+                tables["tblMerchantRules"] = seed_df
+            else:
+                existing_patterns = set(existing_rules["SearchPattern"].astype(str).str.strip())
+                missing_seeds = seed_df[~seed_df["SearchPattern"].isin(existing_patterns)].copy()
+                if not missing_seeds.empty:
+                    next_num = int(self._next_rule_id(existing_rules)[1:])
+                    missing_seeds["RuleID"] = [f"R{i:03d}" for i in range(next_num, next_num + len(missing_seeds))]
+                    tables["tblMerchantRules"] = pd.concat([existing_rules, missing_seeds], ignore_index=True)
 
-        tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
+            tables["tblMerchantRules"] = self._sort_rules_df(tables["tblMerchantRules"])
 
-        tx = tables["tblTransactions"]
-        if not tx.empty:
-            tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
-            categorized = tx[
-                (~tx["Category"].isin(["Uncategorized", "Excluded / Transfer"])) &
-                (tx["NormalizedMerchant"].str.strip() != "")
-            ]
-            if not categorized.empty:
-                known_map = categorized.groupby("NormalizedMerchant")["Category"].first().to_dict()
-                rules = tables["tblMerchantRules"]
-                existing_norm_rules = set(rules["NormalizedMerchant"].astype(str).str.strip().str.upper()) if not rules.empty else set()
-                promoted_rows = []
-                next_num = int(self._next_rule_id(rules)[1:])
-                now_iso = datetime.utcnow().isoformat(timespec="seconds")
+            tx = tables["tblTransactions"]
+            if not tx.empty:
+                tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
+                categorized = tx[
+                    (~tx["Category"].isin(["Uncategorized", "Excluded / Transfer"])) &
+                    (tx["NormalizedMerchant"].str.strip() != "")
+                ]
+                if not categorized.empty:
+                    known_map = categorized.groupby("NormalizedMerchant")["Category"].first().to_dict()
+                    rules = tables["tblMerchantRules"]
+                    existing_norm_rules = set(rules["NormalizedMerchant"].astype(str).str.strip().str.upper()) if not rules.empty else set()
+                    promoted_rows = []
+                    next_num = int(self._next_rule_id(rules)[1:])
+                    now_iso = datetime.utcnow().isoformat(timespec="seconds")
 
-                for norm_merchant, cat in known_map.items():
-                    norm_key = norm_merchant.strip().upper()
-                    if norm_key and norm_key not in existing_norm_rules:
-                        promoted_rows.append({
-                            "RuleID": f"R{next_num:03d}",
-                            "SearchPattern": re.escape(norm_merchant.strip()),
-                            "NormalizedMerchant": norm_merchant.strip(),
-                            "Category": cat,
-                            "Approved": True,
-                            "UpdatedAt": now_iso,
-                        })
-                        existing_norm_rules.add(norm_key)
-                        next_num += 1
+                    for norm_merchant, cat in known_map.items():
+                        norm_key = norm_merchant.strip().upper()
+                        if norm_key and norm_key not in existing_norm_rules:
+                            promoted_rows.append({
+                                "RuleID": f"R{next_num:03d}",
+                                "SearchPattern": re.escape(norm_merchant.strip()),
+                                "NormalizedMerchant": norm_merchant.strip(),
+                                "Category": cat,
+                                "Approved": True,
+                                "UpdatedAt": now_iso,
+                            })
+                            existing_norm_rules.add(norm_key)
+                            next_num += 1
 
-                if promoted_rows:
-                    tables["tblMerchantRules"] = self._sort_rules_df(pd.concat([rules, pd.DataFrame(promoted_rows)], ignore_index=True))
-                    tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
+                    if promoted_rows:
+                        tables["tblMerchantRules"] = self._sort_rules_df(pd.concat([rules, pd.DataFrame(promoted_rows)], ignore_index=True))
+                        tx = self.fnAssignCategory(tx, tables["tblMerchantRules"])
 
-            tables["tblTransactions"] = tx
+                tables["tblTransactions"] = tx
 
-        new_version = self.increment_version()
-        self.log_audit(tables, "INFO", "refresh_all", f"Version incremented to v{new_version}: Sorted and synced MerchantRules and re-evaluated all transactions.")
-        self.save_workbook(tables)
+            new_version = self.increment_version()
+            self.log_audit(tables, "INFO", "refresh_all", f"Version incremented to v{new_version}: Sorted and synced MerchantRules and re-evaluated all transactions.")
+            self._write_workbook_unlocked(tables)
 
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Refreshed all transactions, sorted MerchantRules, and propagated known merchant categories.\n")
-        return new_version
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Refreshed all transactions, sorted MerchantRules, and propagated known merchant categories.\n")
+            return new_version
 
     def approve_exception_rule(self, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str, str]:
-        tables = self.load_workbook()
-        rules = tables["tblMerchantRules"]
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            rules = tables["tblMerchantRules"]
+            now_iso = datetime.utcnow().isoformat(timespec="seconds")
 
-        if not rules.empty:
-            existing = rules[
-                (rules["NormalizedMerchant"].astype(str).str.lower() == normalized_merchant.strip().lower()) &
-                (rules["Approved"] == True)  # noqa: E712
-            ]
-            if not existing.empty and existing.iloc[0]["Category"] != category:
-                msg = f"Governance block: '{normalized_merchant}' is already approved under '{existing.iloc[0]['Category']}'."
-                self.log_audit(tables, "WARNING", "approve_exception_rule", msg)
-                self.save_workbook(tables)
-                return False, msg, self.get_version()
+            if not rules.empty:
+                norm_mask = rules["NormalizedMerchant"].astype(str).str.strip().str.lower() == normalized_merchant.strip().lower()
+                if norm_mask.any():
+                    existing_cat = str(rules[norm_mask].iloc[0]["Category"]).strip()
+                    if existing_cat == category.strip():
+                        # Rule already exists with the same category; ensure SearchPattern covers this pattern and re-apply
+                        if not tables["tblTransactions"].empty:
+                            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], rules)
+                            self._write_workbook_unlocked(tables)
+                        return True, f"'{normalized_merchant}' is already categorized under '{category}'; transactions synchronized.", self.get_version()
 
-        next_id = self._next_rule_id(rules)
-        new_rule = pd.DataFrame([{
-            "RuleID": next_id,
-            "SearchPattern": search_pattern.strip(),
-            "NormalizedMerchant": normalized_merchant.strip(),
-            "Category": category.strip(),
-            "Approved": True,
-            "UpdatedAt": datetime.utcnow().isoformat(timespec="seconds"),
-        }])
-        tables["tblMerchantRules"] = self._sort_rules_df(new_rule if rules.empty else pd.concat([rules, new_rule], ignore_index=True))
+                    msg = f"Governance block: '{normalized_merchant}' is already approved under '{existing_cat}'. Use Manage & Re-categorize to change it."
+                    self.log_audit(tables, "WARNING", "approve_exception_rule", msg)
+                    self._write_workbook_unlocked(tables)
+                    return False, msg, self.get_version()
 
-        if not tables["tblTransactions"].empty:
-            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
+            next_id = self._next_rule_id(rules)
+            new_rule = pd.DataFrame([{
+                "RuleID": next_id,
+                "SearchPattern": search_pattern.strip(),
+                "NormalizedMerchant": normalized_merchant.strip(),
+                "Category": category.strip(),
+                "Approved": True,
+                "UpdatedAt": now_iso,
+            }])
+            tables["tblMerchantRules"] = self._sort_rules_df(new_rule if rules.empty else pd.concat([rules, new_rule], ignore_index=True))
 
-        new_version = self.increment_version()
-        self.log_audit(tables, "INFO", "approve_exception_rule", f"v{new_version}: Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category}) and sorted MerchantRules")
-        self.save_workbook(tables)
+            if not tables["tblTransactions"].empty:
+                tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
 
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Added Rule `{next_id}`: Pattern=`{search_pattern}`, NormalizedMerchant=`{normalized_merchant}`, Category=`{category}` (rules sorted)\n")
+            new_version = self.increment_version()
+            self.log_audit(tables, "INFO", "approve_exception_rule", f"v{new_version}: Added rule {next_id}: '{search_pattern}' -> {normalized_merchant} ({category}) and sorted MerchantRules")
+            self._write_workbook_unlocked(tables)
 
-        return True, f"Rule {next_id} saved (v{new_version}), rules sorted, and all matching transactions updated.", new_version
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Added Rule `{next_id}`: Pattern=`{search_pattern}`, NormalizedMerchant=`{normalized_merchant}`, Category=`{category}` (rules sorted)\n")
+
+            return True, f"Rule {next_id} saved (v{new_version}), rules sorted, and all matching transactions updated.", new_version
 
     def update_rule(self, rule_id: str, search_pattern: str, normalized_merchant: str, category: str) -> Tuple[bool, str, str]:
-        tables = self.load_workbook()
-        rules = tables["tblMerchantRules"]
-        if rules.empty or "RuleID" not in rules.columns:
-            return False, "No rules found in workbook.", self.get_version()
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            rules = tables["tblMerchantRules"]
+            if rules.empty or "RuleID" not in rules.columns:
+                return False, "No rules found in workbook.", self.get_version()
 
-        mask = rules["RuleID"].astype(str).str.strip() == rule_id.strip()
-        if not mask.any():
-            return False, f"Rule {rule_id} not found.", self.get_version()
+            mask = rules["RuleID"].astype(str).str.strip() == rule_id.strip()
+            if not mask.any():
+                return False, f"Rule {rule_id} not found.", self.get_version()
 
-        rules.loc[mask, "SearchPattern"] = search_pattern.strip()
-        rules.loc[mask, "NormalizedMerchant"] = normalized_merchant.strip()
-        rules.loc[mask, "Category"] = category.strip()
-        rules.loc[mask, "Approved"] = True
-        rules.loc[mask, "UpdatedAt"] = datetime.utcnow().isoformat(timespec="seconds")
+            rules.loc[mask, "SearchPattern"] = search_pattern.strip()
+            rules.loc[mask, "NormalizedMerchant"] = normalized_merchant.strip()
+            rules.loc[mask, "Category"] = category.strip()
+            rules.loc[mask, "Approved"] = True
+            rules.loc[mask, "UpdatedAt"] = datetime.utcnow().isoformat(timespec="seconds")
 
-        tables["tblMerchantRules"] = self._sort_rules_df(rules)
-        if not tables["tblTransactions"].empty:
-            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
+            tables["tblMerchantRules"] = self._sort_rules_df(rules)
+            if not tables["tblTransactions"].empty:
+                tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
 
-        new_version = self.increment_version()
-        self.log_audit(tables, "INFO", "update_rule", f"v{new_version}: Updated rule {rule_id}: '{search_pattern}' -> {normalized_merchant} ({category})")
-        self.save_workbook(tables)
+            new_version = self.increment_version()
+            self.log_audit(tables, "INFO", "update_rule", f"v{new_version}: Updated rule {rule_id}: '{search_pattern}' -> {normalized_merchant} ({category})")
+            self._write_workbook_unlocked(tables)
 
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Updated Rule `{rule_id}`: Pattern=`{search_pattern}`, NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n")
-        return True, f"Rule {rule_id} updated (v{new_version}) and transactions re-categorized.", new_version
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Updated Rule `{rule_id}`: Pattern=`{search_pattern}`, NormalizedMerchant=`{normalized_merchant}`, Category=`{category}`\n")
+            return True, f"Rule {rule_id} updated (v{new_version}) and transactions re-categorized.", new_version
 
     def delete_rule(self, rule_id: str) -> Tuple[bool, str, str]:
-        tables = self.load_workbook()
-        rules = tables["tblMerchantRules"]
-        if rules.empty or "RuleID" not in rules.columns:
-            return False, "No rules found in workbook.", self.get_version()
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            rules = tables["tblMerchantRules"]
+            if rules.empty or "RuleID" not in rules.columns:
+                return False, "No rules found in workbook.", self.get_version()
 
-        mask = rules["RuleID"].astype(str).str.strip() == rule_id.strip()
-        if not mask.any():
-            return False, f"Rule {rule_id} not found.", self.get_version()
+            mask = rules["RuleID"].astype(str).str.strip() == rule_id.strip()
+            if not mask.any():
+                return False, f"Rule {rule_id} not found.", self.get_version()
 
-        removed = rules[mask].iloc[0]
-        tables["tblMerchantRules"] = self._sort_rules_df(rules[~mask].copy())
+            removed = rules[mask].iloc[0]
+            tables["tblMerchantRules"] = self._sort_rules_df(rules[~mask].copy())
 
-        if not tables["tblTransactions"].empty:
-            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
+            if not tables["tblTransactions"].empty:
+                tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
 
-        new_version = self.increment_version()
-        self.log_audit(tables, "INFO", "delete_rule", f"v{new_version}: Deleted rule {rule_id} ({removed.get('NormalizedMerchant', '')} -> {removed.get('Category', '')})")
-        self.save_workbook(tables)
+            new_version = self.increment_version()
+            self.log_audit(tables, "INFO", "delete_rule", f"v{new_version}: Deleted rule {rule_id} ({removed.get('NormalizedMerchant', '')} -> {removed.get('Category', '')})")
+            self._write_workbook_unlocked(tables)
 
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Deleted Rule `{rule_id}` (`{removed.get('NormalizedMerchant', '')}`).\n")
-        return True, f"Rule {rule_id} deleted (v{new_version}) and transactions re-evaluated.", new_version
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Deleted Rule `{rule_id}` (`{removed.get('NormalizedMerchant', '')}`).\n")
+            return True, f"Rule {rule_id} deleted (v{new_version}) and transactions re-evaluated.", new_version
 
     def recategorize_merchant(self, normalized_merchant: str, new_category: str) -> Tuple[bool, str, str]:
-        tables = self.load_workbook()
-        rules = tables["tblMerchantRules"]
-        norm_clean = normalized_merchant.strip()
-        cat_clean = new_category.strip()
+        with self._exclusive_lock():
+            tables = self._read_workbook_unlocked()
+            rules = tables["tblMerchantRules"]
+            norm_clean = normalized_merchant.strip()
+            cat_clean = new_category.strip()
 
-        if not norm_clean or not cat_clean:
-            return False, "Merchant and new category are required.", self.get_version()
+            if not norm_clean or not cat_clean:
+                return False, "Merchant and new category are required.", self.get_version()
 
-        now_iso = datetime.utcnow().isoformat(timespec="seconds")
-        updated_existing = False
+            now_iso = datetime.utcnow().isoformat(timespec="seconds")
+            updated_existing = False
 
-        if not rules.empty:
-            norm_mask = rules["NormalizedMerchant"].astype(str).str.strip().str.lower() == norm_clean.lower()
-            if norm_mask.any():
-                rules.loc[norm_mask, "Category"] = cat_clean
-                rules.loc[norm_mask, "Approved"] = True
-                rules.loc[norm_mask, "UpdatedAt"] = now_iso
-                updated_existing = True
+            if not rules.empty:
+                norm_mask = rules["NormalizedMerchant"].astype(str).str.strip().str.lower() == norm_clean.lower()
+                if norm_mask.any():
+                    rules.loc[norm_mask, "Category"] = cat_clean
+                    rules.loc[norm_mask, "Approved"] = True
+                    rules.loc[norm_mask, "UpdatedAt"] = now_iso
+                    updated_existing = True
+                else:
+                    next_id = self._next_rule_id(rules)
+                    new_rule = pd.DataFrame([{
+                        "RuleID": next_id,
+                        "SearchPattern": re.escape(norm_clean),
+                        "NormalizedMerchant": norm_clean,
+                        "Category": cat_clean,
+                        "Approved": True,
+                        "UpdatedAt": now_iso,
+                    }])
+                    rules = pd.concat([rules, new_rule], ignore_index=True)
             else:
-                next_id = self._next_rule_id(rules)
-                new_rule = pd.DataFrame([{
-                    "RuleID": next_id,
+                rules = pd.DataFrame([{
+                    "RuleID": "R001",
                     "SearchPattern": re.escape(norm_clean),
                     "NormalizedMerchant": norm_clean,
                     "Category": cat_clean,
                     "Approved": True,
                     "UpdatedAt": now_iso,
                 }])
-                rules = pd.concat([rules, new_rule], ignore_index=True)
-        else:
-            rules = pd.DataFrame([{
-                "RuleID": "R001",
-                "SearchPattern": re.escape(norm_clean),
-                "NormalizedMerchant": norm_clean,
-                "Category": cat_clean,
-                "Approved": True,
-                "UpdatedAt": now_iso,
-            }])
 
-        tables["tblMerchantRules"] = self._sort_rules_df(rules)
-        if not tables["tblTransactions"].empty:
-            tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
+            tables["tblMerchantRules"] = self._sort_rules_df(rules)
+            if not tables["tblTransactions"].empty:
+                tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], tables["tblMerchantRules"])
 
-        new_version = self.increment_version()
-        action_desc = "Updated existing rule" if updated_existing else "Added override rule"
-        self.log_audit(tables, "INFO", "recategorize_merchant", f"v{new_version}: {action_desc} for '{norm_clean}' -> '{cat_clean}'")
-        self.save_workbook(tables)
+            new_version = self.increment_version()
+            action_desc = "Updated existing rule" if updated_existing else "Added override rule"
+            self.log_audit(tables, "INFO", "recategorize_merchant", f"v{new_version}: {action_desc} for '{norm_clean}' -> '{cat_clean}'")
+            self._write_workbook_unlocked(tables)
 
-        with self.changelog_path.open("a", encoding="utf-8") as f:
-            f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Re-categorized `{norm_clean}` to `{cat_clean}`.\n")
-        return True, f"Re-categorized '{norm_clean}' to '{cat_clean}' (v{new_version}).", new_version
+            with self.changelog_path.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Version {new_version} ({datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC)\n- Re-categorized `{norm_clean}` to `{cat_clean}`.\n")
+            return True, f"Re-categorized '{norm_clean}' to '{cat_clean}' (v{new_version}).", new_version
 
     def get_available_categories(self, rules_df: pd.DataFrame) -> List[str]:
         seen = set(self.DEFAULT_CATEGORIES)

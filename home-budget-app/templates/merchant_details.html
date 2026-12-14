@@ -24,6 +24,9 @@
     .debit-val { color: #b91c1c; font-weight: 600; }
     input, select { padding: 0.45rem; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 0.85rem; background: #fff; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 5px; cursor: pointer; }
+    button.primary:disabled { background: #94a3b8; cursor: wait; }
+    .flash { padding: 0.75rem 1rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; }
+    .flash.error { background: #fee2e2; color: #991b1b; }
     .hidden { display: none; }
     .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.78rem; background: #e2e8f0; color: #1e293b; }
   </style>
@@ -38,6 +41,8 @@
       <button type="button" onclick="window.close()">Close Tab</button>
     </div>
   </header>
+
+  <div id="detail-status"></div>
 
   <div class="grid">
     <div class="kpi">
@@ -64,7 +69,7 @@
       <strong>Accounts:</strong> {{ details.accounts|join(", ") if details.accounts else "None" }}  | 
       <strong>Source CSVs:</strong> {{ details.source_files|join(", ") if details.source_files else "None" }}
     </p>
-    <form method="POST" action="/approve-rule" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <form method="POST" action="/approve-rule" onsubmit="approveAndCloseTab(event, this)" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
       <input type="text" name="search_pattern" value="{{ details.raw_merchant }}" style="min-width:260px;" placeholder="Regex / Pattern" required>
       <input type="text" name="normalized_merchant" value="{{ details.normalized_suggestion }}" style="min-width:200px;" placeholder="Normalized Name" required>
       <select name="category_select" onchange="toggleOtherCategory(this)" required>
@@ -75,7 +80,7 @@
         <option value="__OTHER__">+ Create New Category...</option>
       </select>
       <input type="text" name="custom_category" class="hidden" placeholder="New category name">
-      <button type="submit" class="primary">Approve & Return to Dashboard</button>
+      <button type="submit" class="primary">Approve & Close Tab</button>
     </form>
   </div>
 
@@ -130,6 +135,46 @@
         customInput.classList.add("hidden");
         customInput.required = false;
         customInput.value = "";
+      }
+    }
+
+    async function approveAndCloseTab(event, formEl) {
+      event.preventDefault();
+      const btn = formEl.querySelector('button[type="submit"]');
+      btn.disabled = true;
+
+      const formData = new FormData(formEl);
+      try {
+        const resp = await fetch("/approve-rule", {
+          method: "POST",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          body: formData
+        });
+        const data = await resp.json();
+
+        if (!resp.ok || !data.ok) {
+          document.getElementById("detail-status").innerHTML =
+            `<div class="flash error">${data.message || "Could not save rule."}</div>`;
+          btn.disabled = false;
+          return;
+        }
+
+        // Notify the parent dashboard tab (if still open) to remove the row & update KPIs
+        if (window.opener && !window.opener.closed && typeof window.opener.handleExternalRuleApproval === "function") {
+          window.opener.handleExternalRuleApproval(
+            data,
+            formData.get("search_pattern") || "",
+            formData.get("normalized_merchant") || ""
+          );
+        }
+
+        window.close();
+        // Fallback if browser blocks closing a manually opened tab
+        setTimeout(() => { window.location.href = "/"; }, 150);
+      } catch (err) {
+        document.getElementById("detail-status").innerHTML =
+          `<div class="flash error">Error: ${err.message}</div>`;
+        btn.disabled = false;
       }
     }
   </script>

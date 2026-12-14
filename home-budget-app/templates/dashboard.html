@@ -137,7 +137,7 @@
           {% for ex in metrics.exceptions %}
           <tr data-merchant="{{ ex.GroupMerchant }}" onclick="setActiveRow(this)" ondblclick="openMerchantDetails(event, this)" title="Double-click row to inspect all transactions in a new tab">
             <td>
-              <a class="merchant-link" href="/merchant-details?merchant={{ ex.GroupMerchant | urlencode }}" target="_blank" rel="noopener">{{ ex.GroupMerchant }}</a>
+              <a class="merchant-link" href="/merchant-details?merchant={{ ex.GroupMerchant | urlencode }}" target="_blank">{{ ex.GroupMerchant }}</a>
               {% if ex.SampleRaw != ex.GroupMerchant %}
                 <span class="sample-raw">e.g. {{ ex.SampleRaw }}</span>
               {% endif %}
@@ -271,7 +271,7 @@
       const merchant = rowEl.dataset.merchant || "";
       if (!merchant) return;
       const url = `/merchant-details?merchant=${encodeURIComponent(merchant)}`;
-      window.open(url, "_blank", "noopener");
+      window.open(url, "_blank");
     }
 
     function toggleOtherCategory(selectEl) {
@@ -328,6 +328,59 @@
       box.innerHTML = `<div class="flash ${ok ? 'success' : 'error'}">${msg}</div>`;
     }
 
+    function applyRuleResponseToUI(data, pattern, normMerchant, currentRow = null) {
+      showBanner(data.message, true);
+      if (data.version) {
+        const verEl = document.getElementById("app-version");
+        if (verEl) verEl.textContent = `v${data.version}`;
+        document.title = `Home Budgeting Tool (.ods) — v${data.version}`;
+      }
+      if (data.category) {
+        addCategoryToAllSelects(data.category);
+        document.querySelectorAll('select[name="category_select"] option').forEach(opt => {
+          if (opt.value.toLowerCase() === data.category.toLowerCase()) {
+            delete opt.dataset.draft;
+          }
+        });
+      }
+
+      const nextRow = currentRow ? currentRow.nextElementSibling : null;
+      if (currentRow) currentRow.remove();
+
+      document.querySelectorAll("#exceptions-table tbody tr").forEach(row => {
+        const merchant = row.dataset.merchant || "";
+        const normMatch = normMerchant && merchant.toLowerCase() === normMerchant.toLowerCase();
+        let patMatch = false;
+        try {
+          patMatch = new RegExp(pattern, "i").test(merchant) || merchant.toLowerCase().includes(pattern.toLowerCase());
+        } catch (_) {
+          patMatch = merchant.toLowerCase().includes(pattern.toLowerCase());
+        }
+        if (normMatch || patMatch) {
+          row.remove();
+        }
+      });
+
+      if (nextRow && document.body.contains(nextRow)) {
+        setActiveRow(nextRow);
+      }
+
+      const covEl = document.getElementById("kpi-coverage");
+      if (covEl && typeof data.coverage !== "undefined") {
+        covEl.textContent = `${data.coverage}%`;
+        covEl.className = `val ${data.coverage_ok ? "ok" : "warn"}`;
+      }
+      const remEl = document.getElementById("exceptions-count");
+      if (remEl && typeof data.total_exceptions !== "undefined") {
+        remEl.textContent = Number(data.total_exceptions).toLocaleString("en-US");
+      }
+    }
+
+    // Called by the Merchant Inspection tab right before it closes
+    window.handleExternalRuleApproval = function(data, pattern, normMerchant) {
+      applyRuleResponseToUI(data, pattern, normMerchant, null);
+    };
+
     async function submitRuleAsync(event, formEl) {
       event.preventDefault();
       const btn = formEl.querySelector('button[type="submit"]');
@@ -362,54 +415,12 @@
           return;
         }
 
-        showBanner(data.message, true);
-        if (data.version) {
-          const verEl = document.getElementById("app-version");
-          if (verEl) verEl.textContent = `v${data.version}`;
-          document.title = `Home Budgeting Tool (.ods) — v${data.version}`;
-        }
-        if (data.category) {
-          addCategoryToAllSelects(data.category);
-          document.querySelectorAll('select[name="category_select"] option').forEach(opt => {
-            if (opt.value.toLowerCase() === data.category.toLowerCase()) {
-              delete opt.dataset.draft;
-            }
-          });
-        }
-
-        const pattern = formData.get("search_pattern") || "";
-        const normMerchant = formData.get("normalized_merchant") || "";
-        const currentRow = formEl.closest("tr");
-        const nextRow = currentRow ? currentRow.nextElementSibling : null;
-        if (currentRow) currentRow.remove();
-
-        document.querySelectorAll("#exceptions-table tbody tr").forEach(row => {
-          const merchant = row.dataset.merchant || "";
-          const normMatch = normMerchant && merchant.toLowerCase() === normMerchant.toLowerCase();
-          let patMatch = false;
-          try {
-            patMatch = new RegExp(pattern, "i").test(merchant) || merchant.toLowerCase().includes(pattern.toLowerCase());
-          } catch (_) {
-            patMatch = merchant.toLowerCase().includes(pattern.toLowerCase());
-          }
-          if (normMatch || patMatch) {
-            row.remove();
-          }
-        });
-
-        if (nextRow && document.body.contains(nextRow)) {
-          setActiveRow(nextRow);
-        }
-
-        const covEl = document.getElementById("kpi-coverage");
-        if (covEl && typeof data.coverage !== "undefined") {
-          covEl.textContent = `${data.coverage}%`;
-          covEl.className = `val ${data.coverage_ok ? "ok" : "warn"}`;
-        }
-        const remEl = document.getElementById("exceptions-count");
-        if (remEl && typeof data.total_exceptions !== "undefined") {
-          remEl.textContent = Number(data.total_exceptions).toLocaleString("en-US");
-        }
+        applyRuleResponseToUI(
+          data,
+          formData.get("search_pattern") || "",
+          formData.get("normalized_merchant") || "",
+          formEl.closest("tr")
+        );
       } catch (err) {
         showBanner(`Network error: ${err.message}`, false);
         btn.disabled = false;
