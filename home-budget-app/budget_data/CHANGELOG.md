@@ -1368,3 +1368,66 @@ Initial documentation package.
 
 ## Version 3.97 (2026-12-14 15:17:00 UTC)
 - Added Rule `R477`: Pattern=`000000863919898 MAPLE STAR SERVICES INC`, NormalizedMerchant=`000000863919898 MAPLE STAR SERVICES INC`, Category=`Income` (rules sorted)
+
+## Version 3.98 (2026-12-14 16:59:03 UTC)
+- Added Rule `R478`: Pattern=`MAPLE STAR SERVICES INC`, NormalizedMerchant=`MAPLE STAR SERVICES INC`, Category=`Income` (rules sorted)
+
+## Version 3.99 (2026-12-14 16:59:22 UTC)
+- Added Rule `R479`: Pattern=`SEAL STORAGE TE`, NormalizedMerchant=`SEAL STORAGE TE`, Category=`Income` (rules sorted)
+
+## Version 4.00 (2026-12-14 16:59:41 UTC)
+- Added Rule `R480`: Pattern=`UNITY CONNECTED`, NormalizedMerchant=`UNITY CONNECTED`, Category=`Income` (rules sorted)
+
+## Version 4.01 (2026-12-14 17:00:00 UTC)
+- Added Rule `R481`: Pattern=`INTERNET BANKING E-TRANSFER 106040721938 ADAM Z - HOCKEY`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106040721938 ADAM Z - HOCKEY`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.02 (2026-12-14 17:00:19 UTC)
+- Added Rule `R482`: Pattern=`INTERNET BANKING E-TRANSFER 106050899011 BARB AND STEVE MEREDITH@G`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106050899011 BARB AND STEVE MEREDITH@G`, Category=`House Maintenance` (rules sorted)
+
+## Version 4.03 (2026-12-14 17:00:38 UTC)
+- Added Rule `R483`: Pattern=`INTERNET BANKING E-TRANSFER 106102134864 DAVIDA`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106102134864 DAVIDA`, Category=`Entertainment` (rules sorted)
+
+## Version 4.04 (2026-12-14 17:00:57 UTC)
+- Added Rule `R484`: Pattern=`INTERNET BANKING E-TRANSFER 106103250592 MICHELLE ARRIGO`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106103250592 MICHELLE ARRIGO`, Category=`Education` (rules sorted)
+
+## Version 4.05 (2026-12-14 17:01:16 UTC)
+- Added Rule `R485`: Pattern=`INTERNET BANKING E-TRANSFER 106107084492 BOB`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106107084492 BOB`, Category=`Entertainment` (rules sorted)
+
+## Version 4.06 (2026-12-14 17:01:35 UTC)
+- Added Rule `R486`: Pattern=`INTERNET BANKING E-TRANSFER 106121491479 TAYLOR WELSH`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106121491479 TAYLOR WELSH`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.07 (2026-12-14 17:01:55 UTC)
+- Added Rule `R487`: Pattern=`INTERNET BANKING E-TRANSFER 106019563629 JENNIFER MORALES`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106019563629 JENNIFER MORALES`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.08 (2026-12-14 17:02:14 UTC)
+- Added Rule `R488`: Pattern=`INTERNET BANKING E-TRANSFER 106157601783 JULIE DEMPSEY`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106157601783 JULIE DEMPSEY`, Category=`Entertainment` (rules sorted)
+
+## Version 4.09 (2026-12-14 17:02:33 UTC)
+- Added Rule `R489`: Pattern=`INTERNET BANKING E-TRANSFER 106161314375 LILLIAN`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106161314375 LILLIAN`, Category=`Entertainment` (rules sorted)
+
+## Version 4.10 (2026-12-14 17:02:52 UTC)
+- Added Rule `R490`: Pattern=`INTERNET BANKING E-TRANSFER RECLAIM010240883145`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER RECLAIM010240883145`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.11 (2026-12-14 17:03:11 UTC)
+- Added Rule `R491`: Pattern=`INTERNET BANKING E-TRANSFER RECLAIM010269245202`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER RECLAIM010269245202`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.12 (2026-12-14 17:03:31 UTC)
+- Added Rule `R492`: Pattern=`INTERNET BANKING E-TRANSFER RECLAIM010521732375`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER RECLAIM010521732375`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.13 (2026-12-14 17:03:51 UTC)
+- Added Rule `R493`: Pattern=`INTERNET BANKING E-TRANSFER RECLAIM011605729339`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER RECLAIM011605729339`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.14 (2026-12-14 17:04:11 UTC)
+- Added Rule `R494`: Pattern=`INTERNET BANKING E-TRANSFER 106010117713 ADAM Z - HOCKEY`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106010117713 ADAM Z - HOCKEY`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.15 (2026-12-14 17:04:31 UTC)
+- Added Rule `R495`: Pattern=`INTERNET BANKING E-TRANSFER 106151980227 BLUE ICE GOALTENDING`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 106151980227 BLUE ICE GOALTENDING`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.16 (2026-12-14 17:04:51 UTC)
+- Added Rule `R496`: Pattern=`INTERNET BANKING E-TRANSFER STOP`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER STOP`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.17 (2026-12-14 17:05:11 UTC)
+- Added Rule `R497`: Pattern=`INTERNET BANKING E-TRANSFER 105992553042 TAYLOR WELSH`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105992553042 TAYLOR WELSH`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.18 (2026-12-14 17:05:31 UTC)
+- Added Rule `R498`: Pattern=`INTERNET BANKING E-TRANSFER 105991200565 BOB`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105991200565 BOB`, Category=`Entertainment` (rules sorted)

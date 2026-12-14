@@ -63,11 +63,14 @@ class BudgetEngine:
     _COMPILED_EXCLUDED = [re.compile(p, flags=re.IGNORECASE) for p in EXCLUDED_PATTERNS]
     _COMPILED_NORM_MAP = [(re.compile(p, flags=re.IGNORECASE), repl) for p, repl in NORMALIZATION_MAP]
     _RE_SPACES = re.compile(r"\s+")
-    _RE_POS_INTERAC = re.compile(r"^POINT OF SALE\s*-\s*INTERAC\s+RETAIL\s+PURCHASE\s+\d+\s+")
-    _RE_EFT = re.compile(r"^ELECTRONIC FUNDS TRANSFER\s+(?:PREAUTHORIZED DEBIT|DEPOSIT|PAY)\s+")
-    _RE_IBANK = re.compile(r"^INTERNET BANKING\s+INTERNET\s+BILL\s+PAY\s+\d+\s+")
+    _RE_ETRANSFER_STATUS = re.compile(r"^INTERNET BANKING\s+E-TRANSFER\s+(RECLAIM|STOP)\s*\d*$")
+    _RE_ETRANSFER = re.compile(r"^INTERNET BANKING\s+E-TRANSFER\s+\d+\s+")
+    _RE_POS_INTERAC = re.compile(r"^POINT OF SALE\s*-\s*INTERAC\s+(?:RETAIL\s+PURCHASE|REFUND|RETURN)\s+\d*\s*")
+    _RE_EFT = re.compile(r"^ELECTRONIC FUNDS TRANSFER\s+(?:PREAUTHORIZED DEBIT|DEPOSIT|PAY|CREDIT|DEBIT|MISC\s+PAYMENT)\s+")
+    _RE_IBANK = re.compile(r"^INTERNET BANKING\s+(?:INTERNET\s+BILL\s+PAY|INTERNET\s+DEPOSIT)\s+\d*\s*")
     _RE_BRANCH = re.compile(r"^BRANCH TRANSACTION\s+")
     _RE_ATM = re.compile(r"^AUTOMATED BANKING MACHINE\s+ATM\s+WITHDRAWAL\s+INTERAC(?:/[A-Z0-9\s]+)?$")
+    _RE_LEAD_TRACE = re.compile(r"^\d{6,}\s+")
     _RE_STORE_NUM = re.compile(r"\s+#\d+.*$")
     _RE_TRAIL_DIGITS = re.compile(r"\s+\d{4,}$")
     _RE_TRAIL_DOLLAR = re.compile(r"\$\d+(?:\.\d{2})?.*$")
@@ -398,11 +401,14 @@ class BudgetEngine:
             if rx.search(cleaned):
                 return replacement
 
-        stripped = self._RE_POS_INTERAC.sub("", cleaned)
+        stripped = self._RE_ETRANSFER_STATUS.sub(r"E-TRANSFER \1", cleaned)
+        stripped = self._RE_ETRANSFER.sub("", stripped)
+        stripped = self._RE_POS_INTERAC.sub("", stripped)
         stripped = self._RE_EFT.sub("", stripped)
         stripped = self._RE_IBANK.sub("", stripped)
         stripped = self._RE_BRANCH.sub("", stripped)
         stripped = self._RE_ATM.sub("ATM WITHDRAWAL INTERAC", stripped)
+        stripped = self._RE_LEAD_TRACE.sub("", stripped).strip()
 
         stripped = self._RE_STORE_NUM.sub("", stripped).strip()
         stripped = self._RE_TRAIL_DIGITS.sub("", stripped).strip()
@@ -876,11 +882,7 @@ class BudgetEngine:
         if total_tx > 0:
             uncat = tx[tx["Category"] == "Uncategorized"].copy()
             if not uncat.empty:
-                group_col = uncat["NormalizedMerchant"].where(
-                    uncat["NormalizedMerchant"].str.strip() != "",
-                    uncat["RawMerchant"].apply(self._apply_merchant_normalization),
-                )
-                uncat["GroupMerchant"] = group_col
+                uncat["GroupMerchant"] = uncat["RawMerchant"].apply(self._apply_merchant_normalization)
                 grouped = (
                     uncat.groupby("GroupMerchant", as_index=False)
                     .agg(
@@ -956,91 +958,4 @@ class BudgetEngine:
                 rules_list.append({
                     "RuleID": str(r.get("RuleID", "")),
                     "SearchPattern": pat,
-                    "NormalizedMerchant": norm_m,
-                    "Category": str(r.get("Category", "")),
-                    "UpdatedAt": str(r.get("UpdatedAt", "")),
-                    "TxCount": tx_count,
-                    "TotalDebit": tot_debit,
-                    "TotalCredit": tot_credit,
-                    "NetAmount": net_amt,
-                })
-
-        merchants_list = []
-        if not tx.empty:
-            grouped = (
-                tx.groupby(["NormalizedMerchant", "Category"], as_index=False)
-                .agg(
-                    TxCount=("TransactionKey", "count"),
-                    TotalDebit=("Debit", "sum"),
-                    TotalCredit=("Credit", "sum"),
-                    NetAmount=("Amount", "sum"),
-                )
-            )
-            grouped["_sort_cat"] = grouped["Category"].str.lower()
-            grouped["_sort_m"] = grouped["NormalizedMerchant"].str.lower()
-            grouped = grouped.sort_values(by=["_sort_cat", "_sort_m"]).drop(columns=["_sort_cat", "_sort_m"])
-            merchants_list = grouped.to_dict(orient="records")
-
-        return {
-            "version": self.get_version(),
-            "total_tx": len(tx),
-            "rules": rules_list,
-            "merchants": merchants_list,
-            "categories": self.get_available_categories(rules),
-        }
-
-    def get_merchant_details(self, merchant_query: str) -> Dict:
-        tables = self.load_workbook()
-        tx = tables["tblTransactions"]
-        rules = tables["tblMerchantRules"]
-        normalized_suggestion = self._apply_merchant_normalization(merchant_query)
-
-        matches_df = pd.DataFrame(columns=self.TX_COLS)
-        if not tx.empty:
-            q_upper = merchant_query.strip().upper()
-            sug_upper = normalized_suggestion.strip().upper()
-            mask = (
-                (tx["NormalizedMerchant"].str.upper() == q_upper)
-                | (tx["NormalizedMerchant"].str.upper() == sug_upper)
-                | (tx["RawMerchant"].str.upper() == q_upper)
-            )
-            if not mask.any():
-                norm_col = tx["RawMerchant"].apply(self._apply_merchant_normalization).str.upper()
-                mask = (norm_col == q_upper) | (norm_col == sug_upper)
-
-            matches_df = tx[mask].copy()
-            if not matches_df.empty:
-                matches_df = matches_df.sort_values(by="Date", ascending=False)
-
-        total_count = len(matches_df)
-        total_debit = float(matches_df["Debit"].sum()) if total_count > 0 else 0.0
-        total_credit = float(matches_df["Credit"].sum()) if total_count > 0 else 0.0
-        net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
-        accounts = sorted([a for a in matches_df["Account"].unique().tolist() if a]) if total_count > 0 else []
-        source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
-
-        return {
-            "version": self.get_version(),
-            "raw_merchant": normalized_suggestion,
-            "normalized_suggestion": normalized_suggestion,
-            "total_count": total_count,
-            "total_debit": total_debit,
-            "total_credit": total_credit,
-            "net_amount": net_amount,
-            "accounts": accounts,
-            "source_files": source_files,
-            "transactions": matches_df.to_dict(orient="records") if total_count > 0 else [],
-            "categories": self.get_available_categories(rules),
-        }
-
-    def export_recalculated_ods(self) -> Path:
-        export_dir = self.data_dir / "exports"
-        export_dir.mkdir(exist_ok=True)
-        subprocess.run(
-            ["libreoffice", "--headless", "--convert-to", "ods", "--outdir", str(export_dir), str(self.workbook_path)],
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        exported = export_dir / self.workbook_path.name
-        return exported if exported.exists() else self.workbook_path
+                    "Normalized
