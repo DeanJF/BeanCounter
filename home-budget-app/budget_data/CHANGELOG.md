@@ -1431,3 +1431,78 @@ Initial documentation package.
 
 ## Version 4.18 (2026-12-14 17:05:31 UTC)
 - Added Rule `R498`: Pattern=`INTERNET BANKING E-TRANSFER 105991200565 BOB`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105991200565 BOB`, Category=`Entertainment` (rules sorted)
+
+## Version 4.20 (2026-12-14 17:15:34 UTC)
+- Added Rule `R499`: Pattern=`GORDON FORESTER`, NormalizedMerchant=`GORDON FORESTER`, Category=`Income` (rules sorted)
+
+## Version 4.21 (2026-12-14 17:15:53 UTC)
+- Added Rule `R500`: Pattern=`RITA`, NormalizedMerchant=`RITA`, Category=`Entertainment` (rules sorted)
+
+## Version 4.22 (2026-12-14 17:16:12 UTC)
+- Added Rule `R501`: Pattern=`MICHELLE ARRIGO`, NormalizedMerchant=`MICHELLE ARRIGO`, Category=`Entertainment` (rules sorted)
+
+## Version 4.23 (2026-12-14 17:16:31 UTC)
+- Added Rule `R502`: Pattern=`SILVERFOX FARMS`, NormalizedMerchant=`SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.24 (2026-12-14 17:16:50 UTC)
+- Added Rule `R503`: Pattern=`ANITA MILLER`, NormalizedMerchant=`ANITA MILLER`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.25 (2026-12-14 17:17:09 UTC)
+- Added Rule `R504`: Pattern=`WOOF HIKES`, NormalizedMerchant=`WOOF HIKES`, Category=`Pets` (rules sorted)
+
+## Version 4.26 (2026-12-14 17:17:28 UTC)
+- Added Rule `R505`: Pattern=`EMILY`, NormalizedMerchant=`EMILY`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.27 (2026-12-14 17:17:47 UTC)
+- Added Rule `R506`: Pattern=`KASSIE`, NormalizedMerchant=`KASSIE`, Category=`Entertainment` (rules sorted)
+
+## Version 4.28 (2026-12-14 17:18:06 UTC)
+- Added Rule `R507`: Pattern=`BRITTANY FORESTER`, NormalizedMerchant=`BRITTANY FORESTER`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.29 (2026-12-14 17:18:25 UTC)
+- Added Rule `R508`: Pattern=`BARB AND STEVE MEREDITH@G`, NormalizedMerchant=`BARB AND STEVE MEREDITH@G`, Category=`House Maintenance` (rules sorted)
+
+## Version 4.30 (2026-12-14 17:18:44 UTC)
+- Added Rule `R509`: Pattern=`TABLE GRAZE`, NormalizedMerchant=`TABLE GRAZE`, Category=`Groceries` (rules sorted)
+
+## Version 4.31 (2026-12-14 17:19:03 UTC)
+- Added Rule `R510`: Pattern=`DR. FOUNTAIN`, NormalizedMerchant=`DR. FOUNTAIN`, Category=`Legal & Professional Fees` (rules sorted)
+
+## Version 4.32 (2026-12-14 17:19:22 UTC)
+- Added Rule `R511`: Pattern=`SHERI FORESTER`, NormalizedMerchant=`SHERI FORESTER`, Category=`Misc` (rules sorted)
+
+## Version 4.33 (2026-12-14 17:19:41 UTC)
+- Added Rule `R512`: Pattern=`EMILY FORESTER`, NormalizedMerchant=`EMILY FORESTER`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.34 (2026-12-14 17:20:00 UTC)
+- Added Rule `R513`: Pattern=`GOVERNMENT OF ONTARIO`, NormalizedMerchant=`GOVERNMENT OF ONTARIO`, Category=`Income Tax` (rules sorted)
+
+## Version 4.35 (2026-12-14 17:20:19 UTC)
+- Added Rule `R514`: Pattern=`BRITTANY`, NormalizedMerchant=`BRITTANY`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.36 (2026-12-14 17:20:39 UTC)
+- Added Rule `R515`: Pattern=`DOUG - BANCROFT CARPET LA`, NormalizedMerchant=`DOUG - BANCROFT CARPET LA`, Category=`House Maintenance` (rules sorted)
+
+## Version 4.37 (2026-12-14 17:20:58 UTC)
+- Added Rule `R516`: Pattern=`DIANE PAINTING AND DECOR`, NormalizedMerchant=`DIANE PAINTING AND DECOR`, Category=`House Maintenance` (rules sorted)
+
+## Version 4.38 (2026-12-14 17:21:17 UTC)
+- Added Rule `R517`: Pattern=`JULIE DEMPSEY`, NormalizedMerchant=`JULIE DEMPSEY`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 4.39 (2026-12-14 17:21:36 UTC)
+- Added Rule `R518`: Pattern=`BLAIR WHITE`, NormalizedMerchant=`BLAIR WHITE`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.40 (2026-12-14 17:21:55 UTC)
+- Added Rule `R519`: Pattern=`BRENNA - DOG TRAINER`, NormalizedMerchant=`BRENNA - DOG TRAINER`, Category=`Pets` (rules sorted)
+
+## Version 4.41 (2026-12-14 17:22:14 UTC)
+- Added Rule `R520`: Pattern=`ATEX FLOORING`, NormalizedMerchant=`ATEX FLOORING`, Category=`House Maintenance` (rules sorted)
+
+## Version 4.42 (2026-12-14 17:22:34 UTC)
+- Added Rule `R521`: Pattern=`SENSORY FUN WITH ARY`, NormalizedMerchant=`SENSORY FUN WITH ARY`, Category=`Education` (rules sorted)
+
+## Version 4.43 (2026-12-14 17:22:53 UTC)
+- Added Rule `R522`: Pattern=`TAYLOR WELSH`, NormalizedMerchant=`TAYLOR WELSH`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 4.44 (2026-12-14 17:23:13 UTC)
+- Added Rule `R523`: Pattern=`BISHOP GEYER SURVEYING IN`, NormalizedMerchant=`BISHOP GEYER SURVEYING IN`, Category=`House Maintenance` (rules sorted)
