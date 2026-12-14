@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -60,6 +60,18 @@ class BudgetEngine:
         (r"HARCOURT\s+GENERA(L\s+STORE)?", "HARCOURT GENERAL STORE"),
     ]
 
+    _COMPILED_EXCLUDED = [re.compile(p, flags=re.IGNORECASE) for p in EXCLUDED_PATTERNS]
+    _COMPILED_NORM_MAP = [(re.compile(p, flags=re.IGNORECASE), repl) for p, repl in NORMALIZATION_MAP]
+    _RE_SPACES = re.compile(r"\s+")
+    _RE_POS_INTERAC = re.compile(r"^POINT OF SALE\s*-\s*INTERAC\s+RETAIL\s+PURCHASE\s+\d+\s+")
+    _RE_EFT = re.compile(r"^ELECTRONIC FUNDS TRANSFER\s+(?:PREAUTHORIZED DEBIT|DEPOSIT|PAY)\s+")
+    _RE_IBANK = re.compile(r"^INTERNET BANKING\s+INTERNET\s+BILL\s+PAY\s+\d+\s+")
+    _RE_BRANCH = re.compile(r"^BRANCH TRANSACTION\s+")
+    _RE_ATM = re.compile(r"^AUTOMATED BANKING MACHINE\s+ATM\s+WITHDRAWAL\s+INTERAC(?:/[A-Z0-9\s]+)?$")
+    _RE_STORE_NUM = re.compile(r"\s+#\d+.*$")
+    _RE_TRAIL_DIGITS = re.compile(r"\s+\d{4,}$")
+    _RE_TRAIL_DOLLAR = re.compile(r"\$\d+(?:\.\d{2})?.*$")
+
     SEED_RULES = [
         ("COSTCO|WALMART|WAL-MART|JEROME & ALISHA|FOOD BASICS|LONGO'?S|METRO|SOBEYS|LOBLAW", "Groceries", "Groceries"),
         ("AMAZON KIDS\\+", "AMAZON KIDS+", "Entertainment"),
@@ -85,6 +97,10 @@ class BudgetEngine:
         self.workbook_path = self.data_dir / "HomeBudget.ods"
         self.changelog_path = self.data_dir / "CHANGELOG.md"
         self.version_path = self.data_dir / ".version"
+
+        self._cached_mtime_ns: Optional[int] = None
+        self._cached_size: Optional[int] = None
+        self._cached_tables: Optional[Dict[str, pd.DataFrame]] = None
 
         for d in (self.data_dir, self.imports_dir, self.archive_dir, self.backups_dir):
             d.mkdir(parents=True, exist_ok=True)
@@ -186,11 +202,20 @@ class BudgetEngine:
                 self._write_workbook_unlocked(tables)
 
     def _read_workbook_unlocked(self) -> Dict[str, pd.DataFrame]:
-        tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
         if not self.workbook_path.exists():
+            tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
             tables["tblTransactions"] = pd.DataFrame(columns=self.TX_COLS)
             return tables
 
+        stat = self.workbook_path.stat()
+        if (
+            self._cached_tables is not None
+            and self._cached_mtime_ns == stat.st_mtime_ns
+            and self._cached_size == stat.st_size
+        ):
+            return {sheet: df.copy() for sheet, df in self._cached_tables.items()}
+
+        tables = {sheet: pd.DataFrame() for sheet in self.REQUIRED_SHEETS}
         loaded = pd.read_excel(self.workbook_path, sheet_name=None, engine="odf")
         for sheet in self.REQUIRED_SHEETS:
             if sheet in loaded:
@@ -209,6 +234,9 @@ class BudgetEngine:
             if str_col not in ("Debit", "Credit", "Amount") and str_col in tables["tblTransactions"].columns:
                 tables["tblTransactions"][str_col] = tables["tblTransactions"][str_col].fillna("").astype(str)
 
+        self._cached_mtime_ns = stat.st_mtime_ns
+        self._cached_size = stat.st_size
+        self._cached_tables = {sheet: df.copy() for sheet, df in tables.items()}
         return tables
 
     def _write_workbook_unlocked(self, tables: Dict[str, pd.DataFrame]) -> None:
@@ -222,6 +250,14 @@ class BudgetEngine:
                     df = tables.get(sheet, pd.DataFrame())
                     df.to_excel(writer, sheet_name=sheet, index=False)
             temp_path.replace(self.workbook_path)
+
+            stat = self.workbook_path.stat()
+            self._cached_mtime_ns = stat.st_mtime_ns
+            self._cached_size = stat.st_size
+            self._cached_tables = {
+                sheet: tables.get(sheet, pd.DataFrame()).copy()
+                for sheet in self.REQUIRED_SHEETS
+            }
         finally:
             if temp_path.exists():
                 temp_path.unlink(missing_ok=True)
@@ -356,37 +392,33 @@ class BudgetEngine:
         return df
 
     def _apply_merchant_normalization(self, raw_merchant: str) -> str:
-        cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
+        cleaned = self._RE_SPACES.sub(" ", str(raw_merchant).upper()).strip()
 
-        for pat, replacement in self.NORMALIZATION_MAP:
-            if re.search(pat, cleaned, flags=re.IGNORECASE):
+        for rx, replacement in self._COMPILED_NORM_MAP:
+            if rx.search(cleaned):
                 return replacement
 
-        stripped = re.sub(r"^POINT OF SALE\s*-\s*INTERAC\s+RETAIL\s+PURCHASE\s+\d+\s+", "", cleaned)
-        stripped = re.sub(r"^ELECTRONIC FUNDS TRANSFER\s+(?:PREAUTHORIZED DEBIT|DEPOSIT|PAY)\s+", "", stripped)
-        stripped = re.sub(r"^INTERNET BANKING\s+INTERNET\s+BILL\s+PAY\s+\d+\s+", "", stripped)
-        stripped = re.sub(r"^BRANCH TRANSACTION\s+", "", stripped)
-        stripped = re.sub(
-            r"^AUTOMATED BANKING MACHINE\s+ATM\s+WITHDRAWAL\s+INTERAC(?:/[A-Z0-9\s]+)?$",
-            "ATM WITHDRAWAL INTERAC",
-            stripped,
-        )
+        stripped = self._RE_POS_INTERAC.sub("", cleaned)
+        stripped = self._RE_EFT.sub("", stripped)
+        stripped = self._RE_IBANK.sub("", stripped)
+        stripped = self._RE_BRANCH.sub("", stripped)
+        stripped = self._RE_ATM.sub("ATM WITHDRAWAL INTERAC", stripped)
 
-        stripped = re.sub(r"\s+#\d+.*$", "", stripped).strip()
-        stripped = re.sub(r"\s+\d{4,}$", "", stripped).strip()
-        stripped = re.sub(r"\$\d+(?:\.\d{2})?.*$", "", stripped).strip()
+        stripped = self._RE_STORE_NUM.sub("", stripped).strip()
+        stripped = self._RE_TRAIL_DIGITS.sub("", stripped).strip()
+        stripped = self._RE_TRAIL_DOLLAR.sub("", stripped).strip()
 
-        for pat, replacement in self.NORMALIZATION_MAP:
-            if re.search(pat, stripped, flags=re.IGNORECASE):
+        for rx, replacement in self._COMPILED_NORM_MAP:
+            if rx.search(stripped):
                 return replacement
 
         return stripped or cleaned
 
     def _is_excluded_transfer(self, text: str) -> bool:
-        return any(re.search(pat, text, flags=re.IGNORECASE) for pat in self.EXCLUDED_PATTERNS)
+        return any(rx.search(text) for rx in self._COMPILED_EXCLUDED)
 
     def fnNormalizeMerchant(self, raw_merchant: str, rules_df: pd.DataFrame) -> Tuple[str, str, bool]:
-        cleaned = re.sub(r"\s+", " ", str(raw_merchant).upper()).strip()
+        cleaned = self._RE_SPACES.sub(" ", str(raw_merchant).upper()).strip()
         normalized_base = self._apply_merchant_normalization(cleaned)
 
         if self._is_excluded_transfer(cleaned):
@@ -420,16 +452,54 @@ class BudgetEngine:
 
     def fnAssignCategory(self, df: pd.DataFrame, rules_df: pd.DataFrame) -> pd.DataFrame:
         df = df.copy()
+        compiled_rules = []
+        if not rules_df.empty:
+            eval_df = rules_df.copy()
+            eval_df["_spec_len"] = eval_df["NormalizedMerchant"].fillna("").astype(str).str.strip().str.len()
+            eval_df = eval_df.sort_values(by="_spec_len", ascending=False)
+            for _, rule in eval_df.iterrows():
+                pattern = str(rule.get("SearchPattern", "")).strip()
+                if not pattern:
+                    continue
+                try:
+                    rx = re.compile(pattern, flags=re.IGNORECASE)
+                except re.error:
+                    rx = None
+                compiled_rules.append((
+                    rx,
+                    pattern.upper(),
+                    str(rule.get("NormalizedMerchant", "")).strip(),
+                    str(rule["Category"]),
+                    bool(rule.get("Approved", True)),
+                ))
+
         norm_merchants, categories, statuses = [], [], []
         for raw in df["RawMerchant"]:
-            norm_m, cat, matched = self.fnNormalizeMerchant(raw, rules_df)
-            norm_merchants.append(norm_m)
-            categories.append(cat)
-            if cat == "Excluded / Transfer":
+            cleaned = self._RE_SPACES.sub(" ", str(raw).upper()).strip()
+            normalized_base = self._apply_merchant_normalization(cleaned)
+
+            if self._is_excluded_transfer(cleaned):
+                norm_merchants.append(normalized_base)
+                categories.append("Excluded / Transfer")
                 statuses.append("Excluded")
-            elif matched:
-                statuses.append("Categorized")
-            else:
+                continue
+
+            found = False
+            for rx, pat_upper, rule_norm, cat, approved in compiled_rules:
+                matched = bool(rx.search(cleaned) or rx.search(normalized_base)) if rx else False
+                if not matched and (pat_upper in cleaned or pat_upper in normalized_base):
+                    matched = True
+                if matched:
+                    display_norm = normalized_base if normalized_base != cleaned else (rule_norm or normalized_base)
+                    norm_merchants.append(display_norm)
+                    categories.append(cat)
+                    statuses.append("Categorized" if approved else "Exception")
+                    found = True
+                    break
+
+            if not found:
+                norm_merchants.append(normalized_base)
+                categories.append("Uncategorized")
                 statuses.append("Exception")
 
         df["NormalizedMerchant"] = norm_merchants
@@ -632,7 +702,6 @@ class BudgetEngine:
                 if norm_mask.any():
                     existing_cat = str(rules[norm_mask].iloc[0]["Category"]).strip()
                     if existing_cat == category.strip():
-                        # Rule already exists with the same category; ensure SearchPattern covers this pattern and re-apply
                         if not tables["tblTransactions"].empty:
                             tables["tblTransactions"] = self.fnAssignCategory(tables["tblTransactions"], rules)
                             self._write_workbook_unlocked(tables)
@@ -807,7 +876,11 @@ class BudgetEngine:
         if total_tx > 0:
             uncat = tx[tx["Category"] == "Uncategorized"].copy()
             if not uncat.empty:
-                uncat["GroupMerchant"] = uncat["RawMerchant"].apply(self._apply_merchant_normalization)
+                group_col = uncat["NormalizedMerchant"].where(
+                    uncat["NormalizedMerchant"].str.strip() != "",
+                    uncat["RawMerchant"].apply(self._apply_merchant_normalization),
+                )
+                uncat["GroupMerchant"] = group_col
                 grouped = (
                     uncat.groupby("GroupMerchant", as_index=False)
                     .agg(
@@ -920,15 +993,21 @@ class BudgetEngine:
         tables = self.load_workbook()
         tx = tables["tblTransactions"]
         rules = tables["tblMerchantRules"]
+        normalized_suggestion = self._apply_merchant_normalization(merchant_query)
 
         matches_df = pd.DataFrame(columns=self.TX_COLS)
         if not tx.empty:
-            norm_col = tx["RawMerchant"].apply(self._apply_merchant_normalization)
+            q_upper = merchant_query.strip().upper()
+            sug_upper = normalized_suggestion.strip().upper()
             mask = (
-                (tx["RawMerchant"].astype(str) == merchant_query) |
-                (tx["NormalizedMerchant"].astype(str) == merchant_query) |
-                (norm_col == merchant_query)
+                (tx["NormalizedMerchant"].str.upper() == q_upper)
+                | (tx["NormalizedMerchant"].str.upper() == sug_upper)
+                | (tx["RawMerchant"].str.upper() == q_upper)
             )
+            if not mask.any():
+                norm_col = tx["RawMerchant"].apply(self._apply_merchant_normalization).str.upper()
+                mask = (norm_col == q_upper) | (norm_col == sug_upper)
+
             matches_df = tx[mask].copy()
             if not matches_df.empty:
                 matches_df = matches_df.sort_values(by="Date", ascending=False)
@@ -939,7 +1018,6 @@ class BudgetEngine:
         net_amount = float(matches_df["Amount"].sum()) if total_count > 0 else 0.0
         accounts = sorted([a for a in matches_df["Account"].unique().tolist() if a]) if total_count > 0 else []
         source_files = sorted([s for s in matches_df["SourceFile"].unique().tolist() if s]) if total_count > 0 else []
-        normalized_suggestion = self._apply_merchant_normalization(merchant_query)
 
         return {
             "version": self.get_version(),

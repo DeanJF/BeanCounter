@@ -1224,3 +1224,147 @@ Initial documentation package.
 
 ## Version 3.49 (2026-12-14 14:42:06 UTC)
 - Added Rule `R421`: Pattern=`BATH AND BODY W`, NormalizedMerchant=`BATH AND BODY W`, Category=`Misc` (rules sorted)
+
+## Version 3.50 (2026-12-14 14:44:12 UTC)
+- Added Rule `R422`: Pattern=`SUGAR RUSH`, NormalizedMerchant=`SUGAR RUSH`, Category=`Entertainment` (rules sorted)
+
+## Version 3.51 (2026-12-14 14:45:32 UTC)
+- Added Rule `R423`: Pattern=`SQ *THE HOCKEY`, NormalizedMerchant=`SQ *THE HOCKEY`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.52 (2026-12-14 14:47:37 UTC)
+- Added Rule `R424`: Pattern=`LA VIE EN ROSE`, NormalizedMerchant=`LA VIE EN ROSE`, Category=`Clothing` (rules sorted)
+
+## Version 3.53 (2026-12-14 14:48:40 UTC)
+- Added Rule `R425`: Pattern=`TICKETMASTER CA`, NormalizedMerchant=`TICKETMASTER CA`, Category=`Entertainment` (rules sorted)
+
+## Version 3.54 (2026-12-14 14:49:38 UTC)
+- Added Rule `R426`: Pattern=`SYMPOSIUM CAFE`, NormalizedMerchant=`SYMPOSIUM CAFE`, Category=`Entertainment` (rules sorted)
+
+## Version 3.55 (2026-12-14 14:49:56 UTC)
+- Added Rule `R427`: Pattern=`BAR BURRITO`, NormalizedMerchant=`BAR BURRITO`, Category=`Entertainment` (rules sorted)
+
+## Version 3.56 (2026-12-14 14:50:15 UTC)
+- Added Rule `R428`: Pattern=`CINNABON`, NormalizedMerchant=`CINNABON`, Category=`Entertainment` (rules sorted)
+
+## Version 3.57 (2026-12-14 14:50:35 UTC)
+- Added Rule `R429`: Pattern=`PEAK HEALTH AND`, NormalizedMerchant=`PEAK HEALTH AND`, Category=`Medical` (rules sorted)
+
+## Version 3.58 (2026-12-14 14:50:55 UTC)
+- Added Rule `R430`: Pattern=`TOPS PPS PRODUCTS`, NormalizedMerchant=`TOPS PPS PRODUCTS`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 3.59 (2026-12-14 14:55:36 UTC)
+- Added Rule `R431`: Pattern=`GLECOFF'S FAMIL`, NormalizedMerchant=`GLECOFF'S FAMIL`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 3.60 (2026-12-14 14:55:55 UTC)
+- Added Rule `R432`: Pattern=`MARATHON SERVIC`, NormalizedMerchant=`MARATHON SERVIC`, Category=`Transportation` (rules sorted)
+
+## Version 3.61 (2026-12-14 14:56:27 UTC)
+- Added Rule `R433`: Pattern=`TRADING POST GI`, NormalizedMerchant=`TRADING POST GI`, Category=`Groceries` (rules sorted)
+
+## Version 3.62 (2026-12-14 14:57:06 UTC)
+- Added Rule `R434`: Pattern=`WILLIAM'S CONVE`, NormalizedMerchant=`WILLIAM'S CONVE`, Category=`Entertainment` (rules sorted)
+
+## Version 3.63 (2026-12-14 14:57:26 UTC)
+- Added Rule `R435`: Pattern=`ARDENE`, NormalizedMerchant=`ARDENE`, Category=`Clothing` (rules sorted)
+
+## Version 3.64 (2026-12-14 14:57:45 UTC)
+- Added Rule `R436`: Pattern=`DYNACARE A9`, NormalizedMerchant=`DYNACARE A9`, Category=`Medical` (rules sorted)
+
+## Version 3.65 (2026-12-14 15:00:39 UTC)
+- Added Rule `R437`: Pattern=`ANNIE#S COUNTRY`, NormalizedMerchant=`ANNIE#S COUNTRY`, Category=`Groceries` (rules sorted)
+
+## Version 3.66 (2026-12-14 15:01:13 UTC)
+- Added Rule `R438`: Pattern=`3456 CARTER'S/`, NormalizedMerchant=`3456 CARTER'S/`, Category=`Clothing` (rules sorted)
+
+## Version 3.67 (2026-12-14 15:01:37 UTC)
+- Added Rule `R439`: Pattern=`TRENT UNIVERSITY`, NormalizedMerchant=`TRENT UNIVERSITY`, Category=`Education` (rules sorted)
+
+## Version 3.68 (2026-12-14 15:01:55 UTC)
+- Added Rule `R440`: Pattern=`ALGONQUIN COOKH`, NormalizedMerchant=`ALGONQUIN COOKH`, Category=`Entertainment` (rules sorted)
+
+## Version 3.69 (2026-12-14 15:02:14 UTC)
+- Added Rule `R441`: Pattern=`UNDER ARMOUR AJ`, NormalizedMerchant=`UNDER ARMOUR AJ`, Category=`Clothing` (rules sorted)
+
+## Version 3.70 (2026-12-14 15:02:33 UTC)
+- Added Rule `R442`: Pattern=`UNION CHICKEN`, NormalizedMerchant=`UNION CHICKEN`, Category=`Entertainment` (rules sorted)
+
+## Version 3.71 (2026-12-14 15:02:52 UTC)
+- Added Rule `R443`: Pattern=`INTERNET BANKING E-TRANSFER 105139914740 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105139914740 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.72 (2026-12-14 15:03:11 UTC)
+- Added Rule `R444`: Pattern=`INTERNET BANKING E-TRANSFER 105147485864 EMILY FORESTER`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105147485864 EMILY FORESTER`, Category=`Misc` (rules sorted)
+
+## Version 3.73 (2026-12-14 15:03:31 UTC)
+- Added Rule `R445`: Pattern=`INTERNET BANKING E-TRANSFER 105096741225 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105096741225 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.74 (2026-12-14 15:03:50 UTC)
+- Added Rule `R446`: Pattern=`INTERNET BANKING E-TRANSFER 105063392453 SILVER CROSS - DURHAM`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105063392453 SILVER CROSS - DURHAM`, Category=`Medical` (rules sorted)
+
+## Version 3.75 (2026-12-14 15:04:09 UTC)
+- Added Rule `R447`: Pattern=`INTERNET BANKING E-TRANSFER 105035450714 ANITA MILLER`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105035450714 ANITA MILLER`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.76 (2026-12-14 15:04:28 UTC)
+- Added Rule `R448`: Pattern=`INTERNET BANKING E-TRANSFER 105027908238 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105027908238 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.77 (2026-12-14 15:04:47 UTC)
+- Added Rule `R449`: Pattern=`INTERNET BANKING E-TRANSFER 105008715251 RITA`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105008715251 RITA`, Category=`House Maintenance` (rules sorted)
+
+## Version 3.78 (2026-12-14 15:05:06 UTC)
+- Added Rule `R450`: Pattern=`INTERNET BANKING E-TRANSFER 105096816462 MICHELLE ARRIGO`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105096816462 MICHELLE ARRIGO`, Category=`Entertainment` (rules sorted)
+
+## Version 3.79 (2026-12-14 15:05:25 UTC)
+- Added Rule `R451`: Pattern=`INTERNET BANKING E-TRANSFER 105170346607 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105170346607 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.80 (2026-12-14 15:05:44 UTC)
+- Added Rule `R452`: Pattern=`INTERNET BANKING E-TRANSFER 105001956028 EMILY FORESTER`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105001956028 EMILY FORESTER`, Category=`Misc` (rules sorted)
+
+## Version 3.81 (2026-12-14 15:06:04 UTC)
+- Added Rule `R453`: Pattern=`INTERNET BANKING E-TRANSFER 105189429919 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105189429919 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.82 (2026-12-14 15:06:23 UTC)
+- Added Rule `R454`: Pattern=`INTERNET BANKING E-TRANSFER 105242273575 DR. ANGELA FOUNTAIN`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105242273575 DR. ANGELA FOUNTAIN`, Category=`Medical` (rules sorted)
+
+## Version 3.83 (2026-12-14 15:06:43 UTC)
+- Added Rule `R455`: Pattern=`INTERNET BANKING E-TRANSFER 105319957459 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105319957459 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.84 (2026-12-14 15:07:05 UTC)
+- Refreshed all transactions, sorted MerchantRules, and propagated known merchant categories.
+
+## Version 3.85 (2026-12-14 15:07:25 UTC)
+- Added Rule `R465`: Pattern=`INTERNET BANKING E-TRANSFER 105261444013 DR. ANGELA FOUNTAIN`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105261444013 DR. ANGELA FOUNTAIN`, Category=`Legal & Professional Fees` (rules sorted)
+
+## Version 3.86 (2026-12-14 15:07:44 UTC)
+- Added Rule `R466`: Pattern=`INTERNET BANKING E-TRANSFER 105411089610 SILVERFOX FARMS`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105411089610 SILVERFOX FARMS`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.87 (2026-12-14 15:08:05 UTC)
+- Added Rule `R467`: Pattern=`INTERNET BANKING E-TRANSFER 105416350933 TABLE GRAZE`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105416350933 TABLE GRAZE`, Category=`Groceries` (rules sorted)
+
+## Version 3.88 (2026-12-14 15:08:25 UTC)
+- Added Rule `R468`: Pattern=`INTERNET BANKING E-TRANSFER 105172950573 SAMFIRU TUMARKIN LLP`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105172950573 SAMFIRU TUMARKIN LLP`, Category=`Legal & Professional Fees` (rules sorted)
+
+## Version 3.89 (2026-12-14 15:08:45 UTC)
+- Added Rule `R469`: Pattern=`INTERNET BANKING E-TRANSFER 104800809766 RITA`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 104800809766 RITA`, Category=`House Maintenance` (rules sorted)
+
+## Version 3.90 (2026-12-14 15:09:05 UTC)
+- Added Rule `R470`: Pattern=`INTERNET BANKING E-TRANSFER 104813095725 RITA`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 104813095725 RITA`, Category=`House Maintenance` (rules sorted)
+
+## Version 3.91 (2026-12-14 15:09:25 UTC)
+- Added Rule `R471`: Pattern=`INTERNET BANKING E-TRANSFER 104813096755 TABLE GRAZE`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 104813096755 TABLE GRAZE`, Category=`Groceries` (rules sorted)
+
+## Version 3.92 (2026-12-14 15:09:45 UTC)
+- Added Rule `R472`: Pattern=`INTERNET BANKING E-TRANSFER 104814024838 MICHELLE ARRIGO`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 104814024838 MICHELLE ARRIGO`, Category=`Entertainment` (rules sorted)
+
+## Version 3.93 (2026-12-14 15:10:05 UTC)
+- Added Rule `R473`: Pattern=`INTERNET BANKING E-TRANSFER 104816639916 MICHELLE ARRIGO`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 104816639916 MICHELLE ARRIGO`, Category=`Entertainment` (rules sorted)
+
+## Version 3.94 (2026-12-14 15:15:54 UTC)
+- Added Rule `R474`: Pattern=`INTERNET BANKING E-TRANSFER 105083915042 JULIAN`, NormalizedMerchant=`INTERNET BANKING E-TRANSFER 105083915042 JULIAN`, Category=`REVIEW NEEDED` (rules sorted)
+
+## Version 3.95 (2026-12-14 15:16:22 UTC)
+- Added Rule `R475`: Pattern=`# 823 PARTY CIT`, NormalizedMerchant=`# 823 PARTY CIT`, Category=`Entertainment` (rules sorted)
+
+## Version 3.96 (2026-12-14 15:16:41 UTC)
+- Added Rule `R476`: Pattern=`#6042 PRO HOCKE`, NormalizedMerchant=`#6042 PRO HOCKE`, Category=`Sports & Physical Activity` (rules sorted)
+
+## Version 3.97 (2026-12-14 15:17:00 UTC)
+- Added Rule `R477`: Pattern=`000000863919898 MAPLE STAR SERVICES INC`, NormalizedMerchant=`000000863919898 MAPLE STAR SERVICES INC`, Category=`Income` (rules sorted)
